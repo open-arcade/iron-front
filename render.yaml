@@ -1,0 +1,15 @@
+# Render Blueprint: upload the project to GitHub, then Render > New > Blueprint.
+services:
+  - type: web
+    name: iron-front
+    runtime: node
+    region: frankfurt          # closest Render region to France
+    plan: starter              # "free" works for testing but sleeps after 15 min and has weaker CPU
+    buildCommand: npm install && npm run maps
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: TICK_RATE
+        value: 30

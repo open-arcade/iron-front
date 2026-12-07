@@ -1,0 +1,14 @@
+{
+  "name": "iron-front-online",
+  "version": "1.0.0",
+  "description": "IRON FRONT - real-time online multiplayer server (Node.js + Socket.IO), ready for Render",
+  "main": "server.js",
+  "private": true,
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node server.js",
+    "maps": "node tools/extract-maps.js public/index.html maps.json || echo 'map extraction skipped - using bundled maps.json'",
+    "test": "node test/run.js && node test/client-smoke.js"
+  },
+  "dependencies": { "socket.io": "^4.7.5" }
+}
