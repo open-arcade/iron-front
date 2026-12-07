@@ -71,9 +71,17 @@ const httpServer = http.createServer((req, res) => {
     }
     if (p === '/shared.js') return sendFile(req, res, path.join(__dirname, 'shared.js'), '.js');
     if (p === '/') p = '/index.html';
-    const file = path.normalize(path.join(PUBLIC, p));
+    let file = path.normalize(path.join(PUBLIC, p));
     if (!file.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end('Forbidden'); }
-    if (/\.base\.html$/.test(file)) { res.writeHead(404); return res.end('Not found'); }
+    /* beginner-friendly fallback: index.html uploaded next to server.js instead of inside public/ */
+    if (p === '/index.html' && !fs.existsSync(file)) {
+      const alt = path.join(__dirname, 'index.html');
+      if (fs.existsSync(alt)) file = alt;
+      else {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        return res.end('The server is running, but the game file is missing.\nExpected: public/index.html (or index.html next to server.js).\nUpload the whole project to GitHub, keeping the "public" folder, then redeploy.');
+      }
+    }
     sendFile(req, res, file, path.extname(file).toLowerCase());
   } catch (e) {
     res.writeHead(400); res.end('Bad request');
