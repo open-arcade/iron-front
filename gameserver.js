@@ -37,6 +37,10 @@ function cleanName(s) {
   return s || 'Operator';
 }
 
+function cleanChat(s) {
+  return String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
+}
+
 function sanitizeLook(l) {
   l = l || {};
   const n = (v, m) => (Number.isInteger(v) && v >= 0 && v < m ? v : 0);
@@ -87,6 +91,7 @@ class Player {
     this.dcTimer = null;
     this.rtt = 0;
     this.ready = false;
+    this.loaded = false;
     this.trust = false;
     this.buckets = Object.create(null);
     this.resetMatch();
@@ -117,6 +122,8 @@ class Room {
     this.empty = null;
     this.lastPub = new Array(C.MAX_PLAYERS).fill(null);
     this.tickN = 0;
+    this.chat = [];
+    this.chatN = 0;
   }
   list() { return this.players.filter(Boolean); }
 }
@@ -175,6 +182,7 @@ function createGameServer(io, opts) {
     return {
       code: room.code, status: room.status, settings: room.settings, host: room.host ? room.host.id : -1,
       players: room.list().map(p => ({ id: p.id, name: p.name, team: p.team, on: p.connected && !p.away, ping: Math.round(p.rtt), ready: p.ready })),
+      chat: room.chat,
     };
   }
   function sendLobby(room) {
@@ -194,7 +202,7 @@ function createGameServer(io, opts) {
     let slot = room.players.findIndex(x => !x);
     if (slot < 0) return false;
     room.players[slot] = p;
-    p.room = room; p.id = slot; p.team = pickTeam(room); p.ready = false; p.resetMatch();
+    p.room = room; p.id = slot; p.team = pickTeam(room); p.ready = false; p.loaded = false; p.resetMatch();
     room.empty = null;
     if (!room.host) room.host = p;
     return true;
@@ -343,6 +351,23 @@ function createGameServer(io, opts) {
       for (const p of me.room.list()) n[p.team]++;
       if (t !== me.team && n[t] + 1 <= n[me.team] + 1) { me.team = t; sendLobby(me.room); }
     });
+    sock.on('room:setready', d => {
+      if (!need() || !me.room || me.room.status !== 'lobby' || !allow(me, 'ready', 12, 4)) return;
+      const want = !!(d && d.ready);
+      if (me.ready === want) return;
+      me.ready = want;
+      sendLobby(me.room);
+    });
+    sock.on('chat', d => {
+      if (!need() || !me.room || !allow(me, 'chat', 6, 2)) return;
+      const text = cleanChat(d && d.text);
+      if (!text) return;
+      const room = me.room;
+      const msg = { n: ++room.chatN, p: me.id, name: me.name, text, t: nowMs() };
+      room.chat.push(msg);
+      if (room.chat.length > 40) room.chat.shift();
+      emitRoom(room, 'chat', msg);
+    });
     sock.on('loadout', d => {
       if (!need()) return;
       d = d || {};
@@ -359,14 +384,14 @@ function createGameServer(io, opts) {
     sock.on('room:lobby', () => {
       if (!need() || !me.room || me.room.host !== me || me.room.status !== 'end') return;
       me.room.status = 'lobby'; me.room.match = null;
-      for (const p of me.room.list()) { p.ready = false; p.resetMatch(); }
+      for (const p of me.room.list()) { p.ready = false; p.loaded = false; p.resetMatch(); }
       sendLobby(me.room);
     });
     sock.on('room:ready', d => {
-      if (!need() || !me.room || me.ready) return;
+      if (!need() || !me.room || me.loaded) return;
       const room = me.room;
       d = d || {};
-      me.ready = true;
+      me.loaded = true;
       const expect = mapHash[room.settings.map];
       me.trust = !room.world || (expect && d.hash !== expect);
       if (me.trust) log('movement in trust mode for', me.name, 'map hash', d.hash, 'expected', expect);
@@ -434,7 +459,7 @@ function createGameServer(io, opts) {
       for (const p of room.list()) n[p.team]++;
       if (room.list().length > 1 && (n[0] === 0 || n[1] === 0)) balanceTeams(room);
     } else for (const p of room.list()) p.team = 0;
-    for (const p of room.list()) { p.resetMatch(); p.ready = false; p.away = !p.connected; }
+    for (const p of room.list()) { p.resetMatch(); p.ready = false; p.loaded = false; p.away = !p.connected; }
     room.lastPub.fill(null);
     for (const p of room.list()) sendStart(room, p, false);
     sendLobby(room);
@@ -466,7 +491,7 @@ function createGameServer(io, opts) {
   function maybeAllReady(room) {
     if (room.status !== 'loading') return;
     const need = room.list().filter(p => p.connected);
-    if (need.length && need.every(p => p.ready)) beginCountdown(room);
+    if (need.length && need.every(p => p.loaded)) beginCountdown(room);
   }
 
   function pickSpawn(room, p) {
@@ -543,6 +568,7 @@ function createGameServer(io, opts) {
     if (!m || m.ended) return;
     m.ended = true;
     room.status = 'end';
+    for (const p of room.list()) { p.ready = false; p.loaded = false; }
     const rows = room.list().map(p => ({ id: p.id, name: p.name, team: p.team, k: p.k, d: p.d, a: p.a, place: p.place }));
     emitRoom(room, 'end', { why, S2: m.S2, rows, elapsed: Math.round(m.dur - Math.max(0, m.time)), t: nowMs() });
     sendLobby(room);
