@@ -64,11 +64,10 @@
     SLIDE_END: 2.6,
     SLIDE_FRICTION: 5.8,
     SLIDE_STEER: 1.8,
-    /* sprint stamina (0..1): sprinting drains it, sliding spends a chunk, both need some left */
+    /* sprint stamina (0..1): only sprinting drains it; a slide neither spends nor regenerates it */
     STAM_DRAIN: 0.17,
     STAM_DELAY: 0.7,
     STAM_REGEN: 0.3,
-    STAM_SLIDE: 0.22,
     STAM_RECOVER: 0.2,
   };
 
@@ -134,13 +133,11 @@
     if (st.exh == null) st.exh = false;
     const speed0 = Math.hypot(st.vx, st.vz);
     const slideReq = !!(inp.slide || (cr && !st.crPrev && inp.sp && iz > 0));
-    if (slideReq && st.gr && st.slide <= 0 && st.slideCd <= 0 && speed0 > 4 && st.stam >= C.STAM_SLIDE) {
+    if (slideReq && st.gr && st.slide <= 0 && st.slideCd <= 0 && speed0 > 4) {
       st.slide = C.SLIDE_TIME; st.slideCd = C.SLIDE_CD;
       st.slideV = Math.max(C.SLIDE_MIN, speed0 * 1.06);
       st.slideX = speed0 > 0.1 ? st.vx / speed0 : -Math.sin(inp.yaw);
       st.slideZ = speed0 > 0.1 ? st.vz / speed0 : -Math.cos(inp.yaw);
-      st.stam = Math.max(0, st.stam - C.STAM_SLIDE); st.stamCd = C.STAM_DELAY;
-      if (st.stam <= 0) st.exh = true;
     }
     st.crPrev = cr;
     /* letting go of crouch mid-slide pops the player back up; the slide momentum carries into the run below */
@@ -150,7 +147,7 @@
     if (sp) {
       st.stam = Math.max(0, st.stam - C.STAM_DRAIN * dt); st.stamCd = C.STAM_DELAY;
       if (st.stam <= 0) st.exh = true;
-    } else {
+    } else if (!(st.slide > 0)) { /* hold the meter steady for the whole slide */
       st.stamCd = Math.max(0, st.stamCd - dt);
       if (st.stamCd <= 0) { st.stam = Math.min(1, st.stam + C.STAM_REGEN * dt); if (st.exh && st.stam >= C.STAM_RECOVER) st.exh = false; }
     }

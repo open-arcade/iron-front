@@ -1278,7 +1278,7 @@ function noise(x,z,r,src){for(const b of F)if(!b.isP&&b.alive&&hos(b,src)&&(b.st
 function hurt(v,amt,a,head){if(!v.alive||v.inv>0)return;amt*=head?2:1;v.lh2={x:a.x,z:a.z,head:!!head,amt:amt};v.hp-=amt;v.lh=0;v.dm[a.id]=G.now;
  if(v.isP){$('vg').style.opacity=.75;sHurtP(amt,head)}else{sFlesh(v,head);v.hunt={x:a.x,z:a.z};v.under=G.now;if(!v.tgt&&v.st==='patrol'){go(v,'search');goTo(v,a.x,a.z,a.y)}}
  if(v.hp<=0)die(v,a,head)}
-function die(v,a,head){if(window.ragSpawn)ragSpawn(v,a,head);v.alive=false;v.d++;v.dT=0;v.hp=0;if(G.br)v.place=F.filter(q=>q.alive).length+1;if(a!==v){a.k++;if(mode==='tdm'&&a.team!==v.team)S2[a.team]++}
+function die(v,a,head){if(window.ragSpawn&&!v.isP)ragSpawn(v,a,head);/* your own body is never spawned, so it cannot move after death */v.alive=false;v.d++;v.dT=0;v.hp=0;if(G.br)v.place=F.filter(q=>q.alive).length+1;if(a!==v){a.k++;if(mode==='tdm'&&a.team!==v.team)S2[a.team]++}
  for(const id in v.dm)if(+id!==a.id&&G.now-v.dm[id]<6&&F[id])F[id].a++;
  const d=document.createElement('div');d.innerHTML=`<b class="t${a.team}">${a.name}</b> <small>${KW(a)}</small> ${head?'⌖':'›'} <b class="t${v.team}">${v.name}</b>`;$('kf').appendChild(d);setTimeout(()=>d.remove(),5000);if($('kf').children.length>5)$('kf').firstChild.remove();
  if(a.isP&&a!==v){const k=$('kn');k.textContent=(head?'HEADSHOT — ':'ELIMINATED ')+v.name.toUpperCase()+'  +100';k.style.opacity=1;setTimeout(()=>k.style.opacity=0,1500);sKill(head);hmk(1)}
@@ -1327,9 +1327,9 @@ function bot(b,dt){const D=DIF[G.dif],M=b.mesh;
 
 /* ---------- player ---------- */
 /* stamina constants mirror shared.js stepMove so offline play and online prediction agree */
-const STC=(()=>{const c=(typeof IFShared!=='undefined'&&IFShared.C)||{};return{STAM_DRAIN:c.STAM_DRAIN||.17,STAM_DELAY:c.STAM_DELAY||.7,STAM_REGEN:c.STAM_REGEN||.3,STAM_SLIDE:c.STAM_SLIDE||.22,STAM_RECOVER:c.STAM_RECOVER||.2}})();
+const STC=(()=>{const c=(typeof IFShared!=='undefined'&&IFShared.C)||{};return{STAM_DRAIN:c.STAM_DRAIN||.17,STAM_DELAY:c.STAM_DELAY||.7,STAM_REGEN:c.STAM_REGEN||.3,STAM_RECOVER:c.STAM_RECOVER||.2}})();
 function updP(dt){const p=P;audTick(dt);
- if(!p.alive){p.dT+=dt;/* in battle royale the spectator camera owns the view; running the death camera as well made it jitter */if(!window.IFSPECING){if(p.rag&&p.rag.pts){const hp=p.rag.pts[0];cam.position.set(hp.x,Math.max(hp.y+.08,.15),hp.z)}else cam.position.set(p.x,Math.max(p.y+.35,cam.position.y-dt*2.5),p.z);cam.rotation.z=Math.min(.7,cam.rotation.z+dt*1.5)}if(p.dT>3.5){if(G.br){endM();return}spawn(p)}return}
+ if(!p.alive){p.dT+=dt;/* the view freezes exactly where you fell: no death-camera drift, roll or ragdoll movement */if(p.dT>3.5){if(G.br){endM();return}spawn(p)}return}
  p.inv-=dt;p.lh+=dt;if(p.lh>5&&p.hp<100)p.hp=Math.min(100,p.hp+30*dt);
  const w=cur(),ws=p.ws[p.cw];
  p.slide=p.slide||0;p.slideCd=p.slideCd||0;p.slideV=p.slideV||0;p.slideX=p.slideX||0;p.slideZ=p.slideZ||0;
@@ -1339,12 +1339,12 @@ function updP(dt){const p=P;audTick(dt);
  const wantSprint=K.ShiftLeft&&iz>0&&p.ads<.2&&p.rl<=0,speed0=Math.hypot(p.vx,p.vz);
  const sprint=wantSprint&&!crouchKey&&!p.exh&&p.stam>0;
  if(sprint&&speed0>4)p.sprintGrace=.5;else p.sprintGrace=Math.max(0,p.sprintGrace-dt);
- const slideStart=!!(crouchKey&&!p.crPrev&&(wantSprint||p.sprintGrace>0)&&p.gr&&p.slide<=0&&p.slideCd<=0&&speed0>4&&p.stam>=STC.STAM_SLIDE);
- if(slideStart){p.slide=.85;p.slideCd=1.15;p.slideV=Math.max(7.6,speed0*1.06);p.slideX=speed0>.1?p.vx/speed0:-Math.sin(yaw);p.slideZ=speed0>.1?p.vz/speed0:-Math.cos(yaw);p.stam=Math.max(0,p.stam-STC.STAM_SLIDE);p.stamCd=STC.STAM_DELAY;if(p.stam<=0)p.exh=true}
+ const slideStart=!!(crouchKey&&!p.crPrev&&(wantSprint||p.sprintGrace>0)&&p.gr&&p.slide<=0&&p.slideCd<=0&&speed0>4);
+ if(slideStart){p.slide=.85;p.slideCd=1.15;p.slideV=Math.max(7.6,speed0*1.06);p.slideX=speed0>.1?p.vx/speed0:-Math.sin(yaw);p.slideZ=speed0>.1?p.vz/speed0:-Math.cos(yaw)}
  /* let go of crouch and the operator pops back up mid-slide, carrying the momentum into the run */
  if(p.slide>0&&!crouchKey)p.slide=0;
  if(sprint){p.stam=Math.max(0,p.stam-STC.STAM_DRAIN*dt);p.stamCd=STC.STAM_DELAY;if(p.stam<=0)p.exh=true}
- else{p.stamCd=Math.max(0,p.stamCd-dt);if(p.stamCd<=0){p.stam=Math.min(1,p.stam+STC.STAM_REGEN*dt);if(p.exh&&p.stam>=STC.STAM_RECOVER)p.exh=false}}
+ else if(p.slide<=0){/* the meter is frozen for the whole slide */p.stamCd=Math.max(0,p.stamCd-dt);if(p.stamCd<=0){p.stam=Math.min(1,p.stam+STC.STAM_REGEN*dt);if(p.exh&&p.stam>=STC.STAM_RECOVER)p.exh=false}}
  p.crPrev=crouchKey;p.cr=crouchKey;const sp=sprint&&p.slide<=0;p.sp=sp;p.slideStarted=slideStart;
  try{if(window.TUI&&TUI.crouch)TUI.crouch(!!(sp||p.slide>0||p.sprintGrace>0))}catch(e){/* HUD not ready */}
  if(p.slideCd>0)p.slideCd=Math.max(0,p.slideCd-dt);
@@ -3414,7 +3414,6 @@ function specUI() {
 function beginSpectate(killer) {
   if (!ONL.inRoom || !P) return;
   ONL.spec = { active: true, idx: 0, snap: true, killer: killer && killer !== P ? (killer.name || 'OPERATOR') : (killer === P ? P.name : 'THE STORM') };
-  window.IFSPECING = true;
   const l = specList();
   if (mode === 'tdm' && l.length) { const i = l.findIndex(f => f.team === P.team); if (i >= 0) ONL.spec.idx = i; }
   $$('mpdk').innerHTML = 'BY <b>' + esc(ONL.spec.killer).toUpperCase() + '</b>';
@@ -3425,7 +3424,6 @@ function beginSpectate(killer) {
   if (document.pointerLockElement) document.exitPointerLock();
 }
 function endSpectate() {
-  window.IFSPECING = false;
   if (!ONL.spec) return;
   ONL.spec = null;
   deadEl.classList.remove('on');

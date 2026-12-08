@@ -296,7 +296,8 @@ test('movement: releasing crouch mid-slide stands up and keeps running', () => {
   const stamBefore = st.stam;
   SH.stepMove(w, st, { ix: 0, iz: 1, yaw: 0, sp: false, cr: true, slide: true }, 0.016);
   assert(st.slide > 0.8, 'slide started');
-  assert(Math.abs((stamBefore - st.stam) - SH.C.STAM_SLIDE) < 0.01, 'starting a slide spends stamina');
+  for (let i = 0; i < 10; i++) SH.stepMove(w, st, { ix: 0, iz: 1, yaw: 0, sp: false, cr: true, slide: false }, 0.016);
+  assert.strictEqual(st.stam, stamBefore, 'stamina is untouched and stays constant during a slide');
   SH.stepMove(w, st, { ix: 0, iz: 1, yaw: 0, sp: true, cr: false, slide: false }, 0.016);
   assert.strictEqual(st.slide, 0, 'releasing crouch ends the slide');
   const runSpeed = Math.hypot(st.vx, st.vz);
@@ -320,10 +321,12 @@ test('movement: sprint stamina drains, recovers and gates sprint + slide', () =>
   for (let i = 0; i < 240; i++) SH.stepMove(w, st, { ix: 0, iz: 1, yaw: 0, sp: false, cr: false, slide: false }, 0.016);
   assert(st.stam > 0.5, 'resting refills the bar: ' + st.stam.toFixed(2));
   assert.strictEqual(st.exh, false, 'exhaustion clears once stamina recovers');
-  st.stam = 0.1; st.exh = false; st.slide = 0; st.slideCd = 0;
+  /* slides are stamina-free: no cost and no requirement */
+  st.stam = 0; st.stamCd = 5; st.exh = false; st.slide = 0; st.slideCd = 0;
   for (let i = 0; i < 30; i++) SH.stepMove(w, st, { ix: 0, iz: 1, yaw: 0, sp: true, cr: false, slide: false }, 0.016);
   SH.stepMove(w, st, { ix: 0, iz: 1, yaw: 0, sp: false, cr: true, slide: true }, 0.016);
-  assert.strictEqual(st.slide, 0, 'a drained operator cannot slide');
+  assert(st.slide > 0.8, 'a drained operator can still slide');
+  assert.strictEqual(st.stam, 0, 'a slide never spends stamina');
   const snap = SH.decodeSnapshot(SH.encodeSnapshot({ full: 1, time: 5, ack: 0, hp: 100, x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, gr: 1, epoch: 1, stam: 0.42, stamCd: 0.3, exh: true }, []));
   assert(Math.abs(snap.stam - 0.42) < 0.01 && Math.abs(snap.stamCd - 0.3) < 0.02 && snap.exh, 'stamina survives the snapshot');
 });
