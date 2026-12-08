@@ -58,6 +58,12 @@
     SPAWN_PROT: 2,
     REGEN_DELAY: 5,
     REGEN_RATE: 30,
+    SLIDE_TIME: 0.85,
+    SLIDE_CD: 1.15,
+    SLIDE_MIN: 7.6,
+    SLIDE_END: 2.6,
+    SLIDE_FRICTION: 5.8,
+    SLIDE_STEER: 1.8,
   };
 
   /* ------------------------------------------------------------------ collision world */
@@ -111,15 +117,42 @@
     const hh = Math.hypot(ix, iz);
     const l = inp.analog ? Math.max(1, hh) : (hh || 1);
     const cr = !!inp.cr;
-    const sp = !!inp.sp && iz > 0 && !cr;
-    const spd = (sp ? 7.2 : 4.6) * (cr ? 0.55 : 1) * (1 - cl(inp.ads || 0, 0, 1) * 0.4) * cl(inp.spd || 1, 0.5, 1.2);
-    const s = Math.sin(inp.yaw), c = Math.cos(inp.yaw);
-    const k = Math.min(1, dt * (st.gr ? 11 : 2.5));
-    st.vx += ((ix * c - iz * s) / l * spd - st.vx) * k;
-    st.vz += ((-ix * s - iz * c) / l * spd - st.vz) * k;
-    if (inp.jump && st.gr) { st.vy = 7.3 * Math.sqrt(grav / 22); st.gr = false; }
+    if (st.slide == null) st.slide = 0;
+    if (st.slideCd == null) st.slideCd = 0;
+    if (st.slideV == null) st.slideV = 0;
+    if (st.slideX == null) st.slideX = 0;
+    if (st.slideZ == null) st.slideZ = 0;
+    if (st.crPrev == null) st.crPrev = false;
+    const speed0 = Math.hypot(st.vx, st.vz);
+    const slideReq = !!(inp.slide || (cr && !st.crPrev && inp.sp && iz > 0));
+    if (slideReq && st.gr && st.slide <= 0 && st.slideCd <= 0 && speed0 > 4) {
+      st.slide = C.SLIDE_TIME; st.slideCd = C.SLIDE_CD;
+      st.slideV = Math.max(C.SLIDE_MIN, speed0 * 1.06);
+      st.slideX = speed0 > 0.1 ? st.vx / speed0 : -Math.sin(inp.yaw);
+      st.slideZ = speed0 > 0.1 ? st.vz / speed0 : -Math.cos(inp.yaw);
+    }
+    st.crPrev = cr;
+    if (st.slideCd > 0) st.slideCd = Math.max(0, st.slideCd - dt);
+    if (st.slide > 0) {
+      st.slide = Math.max(0, st.slide - dt);
+      st.slideV = Math.max(C.SLIDE_END, st.slideV - C.SLIDE_FRICTION * dt);
+      if (ix) {
+        const a = ix * C.SLIDE_STEER * dt, sx = st.slideX, sz = st.slideZ;
+        st.slideX = sx * Math.cos(a) - sz * Math.sin(a);
+        st.slideZ = sx * Math.sin(a) + sz * Math.cos(a);
+      }
+      st.vx = st.slideX * st.slideV; st.vz = st.slideZ * st.slideV;
+    } else {
+      const sp = !!inp.sp && iz > 0 && !cr;
+      const spd = (sp ? 7.2 : 4.6) * (cr ? 0.55 : 1) * (1 - cl(inp.ads || 0, 0, 1) * 0.4) * cl(inp.spd || 1, 0.5, 1.2);
+      const s = Math.sin(inp.yaw), c = Math.cos(inp.yaw);
+      const k = Math.min(1, dt * (st.gr ? 11 : 2.5));
+      st.vx += ((ix * c - iz * s) / l * spd - st.vx) * k;
+      st.vz += ((-ix * s - iz * c) / l * spd - st.vz) * k;
+    }
+    if (inp.jump && st.gr && st.slide <= 0) { st.vy = 7.3 * Math.sqrt(grav / 22); st.gr = false; }
     /* mv */
-    const H = cr ? C.COL_CROUCH : C.COL_STAND;
+    const H = (cr || st.slide > 0) ? C.COL_CROUCH : C.COL_STAND;
     const dx = st.vx * dt, dz = st.vz * dt;
     if (!wallHit(w, st.x + dx, st.z, st.y, H)) st.x += dx;
     if (!wallHit(w, st.x, st.z + dz, st.y, H)) st.z += dz;
@@ -198,11 +231,12 @@
   const dpitch = q => q / 127 * 1.6;
 
   /* player flags */
-  const FL = { ALIVE: 1, CROUCH: 2, GROUND: 4, SPRINT: 8, SLOT1: 32, KNIFE: 64, AWAY: 128 };
+  const FL = { ALIVE: 1, CROUCH: 2, GROUND: 4, SPRINT: 8, SLIDE: 16, SLOT1: 32, KNIFE: 64, AWAY: 128 };
 
   /* ---- client -> server input batch:  [u8 type=1][u8 count][u8 epoch][i16 x,y,z predicted position][ count * input ]
-   * input = u16 seq, u8 dtMs (1..255), i8 ix, i8 iz, u16 yaw, i8 pitch, u8 flags, u8 ads(0..255)   (12 bytes)
+   * input = u16 seq, u8 dtMs (1..255), i8 ix, i8 iz, u16 yaw, i8 pitch, u8 flags, u8 ads(0..255), u8 aux   (11 bytes)
    * flags: 1 sprint, 2 crouch, 4 jump, 8 fire, 16 analog, 32 weapon-slot-1, 64 knife held, 128 ads>.5
+   * aux: 1 slide requested (sent on the crouch-press frame while sprinting)
    */
   const INP_BYTES = 11;
   const INP_HEAD = 9;
@@ -223,7 +257,7 @@
       dv.setInt8(o + 7, qpitch(e.pitch));
       dv.setUint8(o + 8, (e.sp ? 1 : 0) | (e.cr ? 2 : 0) | (e.jump ? 4 : 0) | (e.fire ? 8 : 0) | (e.analog ? 16 : 0) | (e.slot === 1 ? 32 : 0) | (e.knife ? 64 : 0) | (e.ads > 0.5 ? 128 : 0));
       dv.setUint8(o + 9, cl(Math.round((e.ads || 0) * 255), 0, 255));
-      dv.setUint8(o + 10, 0);
+      dv.setUint8(o + 10, e.slide ? 1 : 0);
     }
     return buf;
   }
@@ -243,17 +277,18 @@
         yaw: dyaw(dv.getUint16(o + 5)), pitch: dpitch(dv.getInt8(o + 7)),
         sp: !!(f & 1), cr: !!(f & 2), jump: !!(f & 4), fire: !!(f & 8), analog: !!(f & 16),
         slot: f & 32 ? 1 : 0, knife: !!(f & 64), adsFlag: !!(f & 128), ads: dv.getUint8(o + 9) / 255,
+        slide: !!(dv.getUint8(o + 10) & 1),
       });
     }
     return out;
   }
 
   /* ---- server -> client snapshot:
-   * header: u8 type=2, u8 flags(1=full), u32 serverTimeMs, u16 ackSeq, u8 hp, i16 x,i16 y,i16 z, i16 vx,i16 vz (x100), i16 vy(x100), u8 gr, u8 n
+   * header: u8 type=2, u8 flags(1=full), u32 serverTimeMs, u16 ackSeq, u8 hp, i16 x,i16 y,i16 z, i16 vx,i16 vz (x100), i16 vy(x100), u8 gr, u8 epoch, u8 slide(cs), u8 slideCd(cs), u8 crouch, u8 n
    * then n * player: u8 id, u8 flags, i16 x, i16 y, i16 z, u16 yaw, i8 pitch, u8 hp    (12 bytes)
    * Players that did not change since the previous snapshot are omitted (delta), a full keyframe is sent regularly.
    */
-  const SNAP_HEAD = 1 + 1 + 4 + 2 + 1 + 6 + 6 + 1 + 1 + 1;
+  const SNAP_HEAD = 1 + 1 + 4 + 2 + 1 + 6 + 6 + 1 + 1 + 3 + 1;
   const SNAP_PL = 12;
   function encodeSnapshot(h, players) {
     const n = players.length;
@@ -273,6 +308,9 @@
     dv.setInt16(o, qi(h.vy, 100)); o += 2;
     dv.setUint8(o++, h.gr ? 1 : 0);
     dv.setUint8(o++, (h.epoch || 0) & 255);
+    dv.setUint8(o++, cl(Math.round((h.slide || 0) * 100), 0, 255));
+    dv.setUint8(o++, cl(Math.round((h.slideCd || 0) * 100), 0, 255));
+    dv.setUint8(o++, h.cr ? 1 : 0);
     dv.setUint8(o++, n);
     for (let i = 0; i < n; i++) {
       const p = players[i];
@@ -304,6 +342,9 @@
     h.vy = dv.getInt16(o) / 100; o += 2;
     h.gr = !!dv.getUint8(o++);
     h.epoch = dv.getUint8(o++);
+    h.slide = dv.getUint8(o++) / 100;
+    h.slideCd = dv.getUint8(o++) / 100;
+    h.cr = !!dv.getUint8(o++);
     const n = dv.getUint8(o++);
     if (dv.byteLength < SNAP_HEAD + n * SNAP_PL) return null;
     h.players = [];

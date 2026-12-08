@@ -90,6 +90,7 @@ class Player {
     this.connected = false;
     this.dcTimer = null;
     this.rtt = 0;
+    this.lastSeen = 0;
     this.ready = false;
     this.loaded = false;
     this.trust = false;
@@ -104,6 +105,7 @@ class Player {
     this.ws = [{ mag: 0, res: 0 }, { mag: 0, res: 0 }];
     this.rl = 0; this.rlSlot = 0; this.nextFire = [0, 0]; this.swUntil = 0;
     this.lastSeq = -1; this.epoch = 0; this.budget = 0.3; this.lastIn = 0; this.viol = 0; this.respawnAt = 0;
+    this.slide = 0; this.slideCd = 0; this.slideV = 0; this.slideX = 0; this.slideZ = 0; this.crPrev = false;
     this.hist = []; this.meleeCd = 0; this.place = 0; this.lastDiv = 0;
     this.clientPos = null;
   }
@@ -181,6 +183,7 @@ function createGameServer(io, opts) {
   function lobbyState(room) {
     return {
       code: room.code, status: room.status, settings: room.settings, host: room.host ? room.host.id : -1,
+      teamCap: teamCap(room), counts: teamCounts(room), teamSize: Math.ceil(capacity(room) / 2),
       players: room.list().map(p => ({ id: p.id, name: p.name, team: p.team, on: p.connected && !p.away, ping: Math.round(p.rtt), ready: p.ready })),
       chat: room.chat,
     };
@@ -192,11 +195,14 @@ function createGameServer(io, opts) {
 
   /* ---------- room membership ---------- */
   function capacity(room) { return clamp(room.settings.max, 1, C.MAX_PLAYERS); }
-  function pickTeam(room) {
+  function teamCap(room) { return room.settings.mode === 'tdm' ? Math.ceil(capacity(room) / 2) : capacity(room); }
+  function teamCounts(room) { const n = [0, 0]; for (const p of room.list()) n[p.team ? 1 : 0]++; return n; }
+  function pickTeam(room, self) {
     if (room.settings.mode !== 'tdm') return 0;
-    const n = [0, 0];
-    for (const p of room.list()) n[p.team]++;
-    return n[0] <= n[1] ? 0 : 1;
+    const cap = teamCap(room), n = [0, 0];
+    for (const p of room.list()) if (p !== self) n[p.team ? 1 : 0]++;
+    if (n[0] >= cap && n[1] >= cap) return 0;
+    return n[0] <= n[1] ? (n[0] < cap ? 0 : 1) : (n[1] < cap ? 1 : 0);
   }
   function everyoneReady(room) {
     const list = room.list().filter(p => p.connected);
@@ -206,7 +212,7 @@ function createGameServer(io, opts) {
     let slot = room.players.findIndex(x => !x);
     if (slot < 0) return false;
     room.players[slot] = p;
-    p.room = room; p.id = slot; p.team = pickTeam(room); p.ready = false; p.loaded = false; p.resetMatch();
+    p.room = room; p.id = slot; p.team = pickTeam(room, p); p.ready = false; p.loaded = false; p.resetMatch();
     room.empty = null;
     if (!room.host) room.host = p;
     return true;
@@ -234,12 +240,14 @@ function createGameServer(io, opts) {
     p.sock = sock; p.connected = true;
     if (p.dcTimer) { clearTimeout(p.dcTimer); p.dcTimer = null; }
     bySock.set(sock.id, p);
+    p.lastSeen = nowS();
     stats.peakPlayers = Math.max(stats.peakPlayers, bySock.size);
   }
 
   function onConnection(sock) {
     let me = null;
     const need = () => me;
+    if (sock.onAny) sock.onAny(() => { if (me) me.lastSeen = nowS(); });
 
     sock.on('hello', (d, ack) => {
       if (typeof ack !== 'function') return;
@@ -326,11 +334,12 @@ function createGameServer(io, opts) {
       sendLobby(room);
     });
     sock.on('room:list', (d, ack) => {
-      if (typeof ack !== 'function' || !me || !allow(me, 'list', 4, 0.5)) return;
+      if (typeof ack !== 'function') return;
+      if (!me || !allow(me, 'list', 4, 0.5)) return ack([]);
       const out = [];
       for (const r of rooms.values()) {
         if (!r.settings.pub || r.status === 'end') continue;
-        out.push({ code: r.code, host: r.host ? r.host.name : '', mode: r.settings.mode, map: r.settings.map, n: r.list().length, max: capacity(r), status: r.status });
+        out.push({ code: r.code, host: r.host ? r.host.name : '', mode: r.settings.mode, map: r.settings.map, n: r.list().length, max: capacity(r), status: r.status, hp: Math.round((r.host && r.host.rtt) || 0), ready: r.list().filter(p => p.ready).length, teamCap: teamCap(r), counts: teamCounts(r) });
       }
       ack(out.slice(0, 40));
     });
@@ -350,10 +359,12 @@ function createGameServer(io, opts) {
     });
     sock.on('room:team', d => {
       if (!need() || !me.room || me.room.status !== 'lobby' || me.room.settings.mode !== 'tdm') return;
-      const t = d && d.team === 1 ? 1 : 0;
-      const n = [0, 0];
-      for (const p of me.room.list()) n[p.team]++;
-      if (t !== me.team && n[t] + 1 <= n[me.team] + 1) { me.team = t; sendLobby(me.room); }
+      const room = me.room, t = d && d.team === 1 ? 1 : 0;
+      if (t === me.team) return;
+      const n = teamCounts(room);
+      if (n[t] >= teamCap(room)) { emitTo(me, 'notice', { msg: 'That team is full' }); return; }
+      me.team = t;
+      sendLobby(room);
     });
     sock.on('room:setready', d => {
       if (!need() || !me.room || me.room.status !== 'lobby' || !allow(me, 'ready', 12, 4)) return;
@@ -429,12 +440,19 @@ function createGameServer(io, opts) {
       me.connected = false;
       const room = me.room;
       if (!room) { players.delete(me.token); return; }
+      /* lobby / loading / end have no match to protect: release the slot immediately, so a closed
+         tab can never leave a ghost that blocks the player from joining another room. */
+      if (room.status === 'lobby' || room.status === 'loading' || room.status === 'end') {
+        removeFromRoom(me, 'disconnect');
+        players.delete(me.token);
+        return;
+      }
       if (room.status === 'play' || room.status === 'countdown') {
         me.away = true;
         emitRoom(room, 'away', { id: me.id }, me);
       }
       sendLobby(room);
-      const grace = room.status === 'lobby' || room.status === 'end' ? LOBBY_GRACE : GRACE;
+      const grace = GRACE;
       const who = me;
       me.dcTimer = setTimeout(() => {
         if (who.connected) return;
@@ -446,8 +464,13 @@ function createGameServer(io, opts) {
   }
 
   function balanceTeams(room) {
-    const l = room.list();
-    l.forEach((p, i) => { p.team = i % 2; });
+    if (room.settings.mode !== 'tdm') { for (const p of room.list()) p.team = 0; return; }
+    const cap = teamCap(room), n = [0, 0];
+    for (const p of room.list()) {
+      let t = p.team === 1 ? 1 : 0;
+      if (n[t] >= cap) t = n[0] <= n[1] ? 0 : 1;
+      p.team = t; n[t]++;
+    }
   }
 
   /* ---------- match lifecycle ---------- */
@@ -462,10 +485,9 @@ function createGameServer(io, opts) {
       S2: [0, 0], start: 0, time: br ? 1800 : s.dur * 60, ended: false, loadAt: nowS(),
       zone: br ? { cx: (rng() - 0.5) * 24, cz: (rng() - 0.5) * 24 } : null, lastStat: 0, finalSent: false,
     };
-    if (s.mode === 'tdm') { /* keep lobby teams but make sure both exist when possible */
-      const n = [0, 0];
-      for (const p of room.list()) n[p.team]++;
-      if (room.list().length > 1 && (n[0] === 0 || n[1] === 0)) balanceTeams(room);
+    if (s.mode === 'tdm') { /* honour the sides players picked; only repair an over-capacity side */
+      const n = teamCounts(room), cap = teamCap(room);
+      if (n[0] > cap || n[1] > cap) balanceTeams(room);
     } else for (const p of room.list()) p.team = 0;
     for (const p of room.list()) { p.resetMatch(); p.ready = false; p.loaded = false; p.away = !p.connected; }
     room.lastPub.fill(null);
@@ -535,6 +557,7 @@ function createGameServer(io, opts) {
     const sp = pickSpawn(room, p);
     p.x = sp.x; p.y = sp.y; p.z = sp.z; p.vx = p.vz = p.vy = 0; p.gr = true; p.yaw = sp.yaw; p.pitch = 0;
     p.hp = 100; p.alive = true; p.spawned = true; p.inv = C.SPAWN_PROT; p.lh = 99; p.dm = {}; p.cr = false; p.sp = false;
+    p.slide = 0; p.slideCd = 0; p.slideV = 0; p.slideX = 0; p.slideZ = 0; p.crPrev = false;
     p.epoch = (p.epoch + 1) & 255; p.budget = 0.3; p.lastIn = nowS(); p.respawnAt = 0; p.hist.length = 0;
     resetWeapons(p);
     if (announce) emitRoom(room, 'rs', { id: p.id, x: sp.x, y: sp.y, z: sp.z, yaw: sp.yaw, ep: p.epoch, ws: p.ws.map(w => [w.mag, w.res]) });
@@ -645,7 +668,7 @@ function createGameServer(io, opts) {
       p.cr = inp.cr; p.sp = inp.sp && inp.iz > 0 && !inp.cr;
       if (!p.trust && w) {
         const ws = p.loadout.st[inp.slot ? 1 : 0];
-        stepMove(w, p, { ix: inp.ix, iz: inp.iz, yaw: inp.yaw, sp: inp.sp, cr: inp.cr, jump: inp.jump, ads: inp.ads, spd: ws.spd, analog: inp.analog }, dt);
+        stepMove(w, p, { ix: inp.ix, iz: inp.iz, yaw: inp.yaw, sp: inp.sp, cr: inp.cr, jump: inp.jump, ads: inp.ads, spd: ws.spd, analog: inp.analog, slide: inp.slide }, dt);
       }
     }
     if (p.trust && live && list.pos) trustMove(p, list.pos, now);
@@ -701,7 +724,7 @@ function createGameServer(io, opts) {
 
   function onShot(p, s) {
     const room = p.room;
-    if (!room || room.status !== 'play' || !p.alive || !p.spawned || p.away) return;
+    if (!room || room.status !== 'play' || !p.alive || !p.spawned || p.away || p.slide > 0) return;
     const slot = s.slot === 1 ? 1 : 0, w = p.loadout.st[slot], ws = p.ws[slot], wi = slot ? p.loadout.p1 : p.loadout.p0;
     const t = nowS();
     if (t < p.nextFire[slot] - 0.12) return; // faster than the weapon allows
@@ -749,7 +772,7 @@ function createGameServer(io, opts) {
 
   /* ---------- tick ---------- */
   function flagsOf(p) {
-    return (p.alive && !p.away ? FL.ALIVE : 0) | (p.cr ? FL.CROUCH : 0) | (p.gr ? FL.GROUND : 0) | (p.sp ? FL.SPRINT : 0) | (p.wslot === 1 ? FL.SLOT1 : 0) | (p.knife ? FL.KNIFE : 0) | (p.away ? FL.AWAY : 0);
+    return (p.alive && !p.away ? FL.ALIVE : 0) | (p.cr || p.slide > 0 ? FL.CROUCH : 0) | (p.gr ? FL.GROUND : 0) | (p.sp ? FL.SPRINT : 0) | (p.slide > 0 ? FL.SLIDE : 0) | (p.wslot === 1 ? FL.SLOT1 : 0) | (p.knife ? FL.KNIFE : 0) | (p.away ? FL.AWAY : 0);
   }
 
   function tickRoom(room, dt) {
@@ -808,12 +831,26 @@ function createGameServer(io, opts) {
       p.sentFull = true;
       const list = (full ? all : changed).filter(e => e.id !== p.id);
       if (!full && !list.length && room.tickN % 2) continue; // nothing changed: skip this packet
-      const buf = SH.encodeSnapshot({ full, time: tm, ack: p.lastSeq < 0 ? 0 : p.lastSeq, hp: p.hp, x: p.x, y: p.y, z: p.z, vx: p.vx, vz: p.vz, vy: p.vy, gr: p.gr, epoch: p.epoch }, list);
+      const buf = SH.encodeSnapshot({ full, time: tm, ack: p.lastSeq < 0 ? 0 : p.lastSeq, hp: p.hp, x: p.x, y: p.y, z: p.z, vx: p.vx, vz: p.vz, vy: p.vy, gr: p.gr, epoch: p.epoch, slide: p.slide, slideCd: p.slideCd, cr: p.cr }, list);
       (p.sock.volatile || p.sock).emit('s', buf);
     }
   }
 
-  let timer = null, last = clock();
+  /* authoritative fallback sweep: if a socket vanished without a usable disconnect callback, free the
+     lobby/loading/end seat on the next pass instead of leaving a ghost session behind. */
+  function sweep() {
+    for (const p of players.values()) {
+      if (p.connected) continue;
+      const room = p.room;
+      if (!room) { players.delete(p.token); continue; }
+      if (room.status === 'lobby' || room.status === 'loading' || room.status === 'end') {
+        removeFromRoom(p, 'timeout');
+        players.delete(p.token);
+      }
+    }
+  }
+
+  let timer = null, sweepTimer = null, last = clock();
   function tick() {
     const n = clock(), dt = Math.min(0.1, (n - last) / 1000);
     last = n;
@@ -821,8 +858,14 @@ function createGameServer(io, opts) {
       try { tickRoom(room, dt); } catch (e) { log('tick error', e && e.stack || e); }
     }
   }
-  function start() { if (!timer) { last = clock(); timer = setInterval(tick, 1000 / TICK); } }
-  function stop() { if (timer) { clearInterval(timer); timer = null; } }
+  function start() {
+    if (!timer) { last = clock(); timer = setInterval(tick, 1000 / TICK); }
+    if (!sweepTimer) sweepTimer = setInterval(sweep, 5000);
+  }
+  function stop() {
+    if (timer) { clearInterval(timer); timer = null; }
+    if (sweepTimer) { clearInterval(sweepTimer); sweepTimer = null; }
+  }
   function shutdown() {
     stop();
     for (const room of rooms.values()) emitRoom(room, 'srv:restart', { msg: 'Server is restarting' });

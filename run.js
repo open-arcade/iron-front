@@ -174,6 +174,121 @@ test('lobby: host cannot start until every connected player is ready', () => {
   assert(a.last('lobby').players.every(p => p.ready === false), 'ready is reset for the match');
 });
 
+test('teams: player choice, capacity limits and lobby sync', () => {
+  const { io, game } = setup();
+  const a = connect(io, 'A'), b = connect(io, 'B'), c = connect(io, 'C');
+  const cr = a.call('room:create', { settings: { map: 'train', mode: 'tdm', max: 6 } });
+  b.call('room:join', { code: cr.code }); c.call('room:join', { code: cr.code });
+  const room = game.rooms.get(cr.code);
+  assert.strictEqual(room.settings.mode, 'tdm');
+  assert.strictEqual(a.last('lobby').teamCap, 3);
+  assert.deepStrictEqual(a.last('lobby').counts, [2, 1], 'auto-balanced 2/1');
+
+  /* C moves to the smaller side; every client sees the new assignment and counts */
+  c.send('room:team', { team: 1 });
+  const C = room.list().find(p => p.name === 'C');
+  assert.strictEqual(C.team, 1);
+  assert.deepStrictEqual(b.last('lobby').counts, [1, 2]);
+  assert.strictEqual(b.last('lobby').players.find(p => p.id === C.id).team, 1);
+
+  /* fill BRAVO to its cap, then reject a switch into it */
+  const d = connect(io, 'D'); d.call('room:join', { code: cr.code });
+  const dP = room.list().find(p => p.name === 'D');
+  if (dP.team !== 1) d.send('room:team', { team: 1 });
+  assert.deepStrictEqual(teamCounts(room), [1, 3]);
+  const e = connect(io, 'E'); e.call('room:join', { code: cr.code });
+  const eP = room.list().find(p => p.name === 'E');
+  e.send('room:team', { team: 1 });
+  assert.strictEqual(eP.team, 0, 'full team rejected');
+  assert(e.last('notice') && /full/i.test(e.last('notice').msg), 'player is told the team is full');
+  assert.deepStrictEqual(e.last('lobby').counts, [2, 3]);
+
+  /* chosen sides survive the countdown */
+  for (const cl of [a, b, c, d, e]) cl.send('room:setready', { ready: true });
+  a.send('room:start');
+  for (const cl of [a, b, c, d, e]) cl.send('room:ready', { hash: game.mapHash.train });
+  advance(game, 3200);
+  assert.strictEqual(room.status, 'play');
+  assert.deepStrictEqual(teamCounts(room), [2, 3], 'lobby team choices preserved');
+});
+
+function teamCounts(room) { const n = [0, 0]; for (const p of room.list()) n[p.team ? 1 : 0]++; return n; }
+
+test('session: closing a tab in the lobby frees the slot and does not resume as a ghost', () => {
+  const { io, game } = setup();
+  const a = connect(io, 'A'), b = connect(io, 'B');
+  const cr = a.call('room:create', { settings: { map: 'train', mode: 'ffa' } });
+  b.call('room:join', { code: cr.code });
+  const room = game.rooms.get(cr.code), token = b.token, id = room.list().find(p => p.name === 'B').id;
+  b.close();
+  assert.strictEqual(room.list().length, 1, 'slot released immediately');
+  assert(!game.players.has(token), 'session released, not left as a ghost');
+  assert(a.last('left').id === id, 'remaining player sees the leave');
+
+  /* the returned player is a fresh session and can join a different room */
+  const back = new FakeClient(io);
+  const r = back.call('hello', { name: 'B', token });
+  assert.strictEqual(r.resumed, false, 'does not resume the abandoned lobby');
+  const other = connect(io, 'C').call('room:create', { settings: { map: 'urban', mode: 'ffa' } });
+  assert(back.call('room:join', { code: other.code }).ok, 'can join another session');
+});
+
+test('session: host leaving the lobby migrates host and frees the room slot', () => {
+  const { io, game } = setup();
+  const a = connect(io, 'A'), b = connect(io, 'B');
+  const cr = a.call('room:create', { settings: { map: 'train', mode: 'ffa' } });
+  b.call('room:join', { code: cr.code });
+  const room = game.rooms.get(cr.code);
+  a.close();
+  assert(room.host && room.host.name === 'B', 'host migrated');
+  assert.strictEqual(room.list().length, 1);
+  assert.strictEqual(b.last('lobby').host, room.host.id);
+  assert.strictEqual(b.last('lobby').players.length, 1);
+});
+
+test('server browser: fresh list carries live counts, readiness and ping metadata', () => {
+  const { io, game } = setup();
+  const a = connect(io, 'A'), b = connect(io, 'B');
+  const cr = a.call('room:create', { settings: { map: 'urban', mode: 'tdm', max: 8 } });
+  b.call('room:join', { code: cr.code });
+  a.send('room:setready', { ready: true });
+  const list = a.call('room:list');
+  const row = list.find(r => r.code === cr.code);
+  assert(row, 'room listed');
+  assert.strictEqual(row.n, 2); assert.strictEqual(row.max, 8);
+  assert.strictEqual(row.mode, 'tdm'); assert.strictEqual(row.map, 'urban');
+  assert.strictEqual(row.ready, 1);
+  assert.strictEqual(row.teamCap, 4);
+  assert.deepStrictEqual(row.counts, [1, 1]);
+  assert.strictEqual(typeof row.hp, 'number');
+  assert.strictEqual(row.status, 'lobby');
+});
+
+test('movement: sprint + crouch slides, decelerates and cannot chain', () => {
+  const w = new SH.World([]);
+  const st = { x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, gr: true };
+  for (let i = 0; i < 30; i++) SH.stepMove(w, st, { ix: 0, iz: 1, yaw: 0, sp: true, cr: false, slide: false }, 0.016);
+  const sprintSpeed = Math.hypot(st.vx, st.vz);
+  assert(sprintSpeed > 6, 'sprinting before the slide');
+  const z0 = st.z;
+  SH.stepMove(w, st, { ix: 0, iz: 1, yaw: 0, sp: false, cr: true, slide: true }, 0.016);
+  assert(st.slide > 0.8, 'slide started');
+  const startSpeed = Math.hypot(st.vx, st.vz);
+  for (let i = 0; i < 55; i++) SH.stepMove(w, st, { ix: 0, iz: 1, yaw: 0, sp: false, cr: true, slide: false }, 0.016);
+  const dist = Math.abs(st.z - z0), endSpeed = Math.hypot(st.vx, st.vz);
+  assert(dist > 3.2 && dist < 7, 'slide distance is balanced: ' + dist.toFixed(2));
+  assert(endSpeed < startSpeed && endSpeed < 4, 'friction removes momentum');
+  assert.strictEqual(st.slide, 0, 'slide finished');
+  /* crouch is still held: the cooldown and press edge prevent a second slide */
+  for (let i = 0; i < 90; i++) SH.stepMove(w, st, { ix: 0, iz: 1, yaw: 0, sp: false, cr: true, slide: false }, 0.016);
+  assert.strictEqual(st.slide, 0, 'no overlapping / chained slide');
+
+  const snap = SH.decodeSnapshot(SH.encodeSnapshot({ full: 1, time: 9, ack: 1, hp: 100, x: 0, y: 0, z: 0, vx: 0, vz: -6, vy: 0, gr: 1, epoch: 2, slide: 0.63, slideCd: 0.4, cr: 1 }, []));
+  assert(Math.abs(snap.slide - 0.63) < 0.01 && Math.abs(snap.slideCd - 0.4) < 0.01 && snap.cr, 'slide state survives the snapshot');
+  const dec = SH.decodeInputs(SH.encodeInputs([{ seq: 1, dt: 0.016, ix: 0, iz: 1, yaw: 0, pitch: 0, slide: true }], {}));
+  assert.strictEqual(dec[0].slide, true, 'slide request survives the input codec');
+});
+
 test('movement: server simulation == client prediction (no drift over 3 s of running)', () => {
   const { io, game } = setup();
   const { cs, room } = startMatch(io, game, { map: 'urban', mode: 'ffa' }, ['A', 'B']);
