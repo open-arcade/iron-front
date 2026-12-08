@@ -198,6 +198,10 @@ function createGameServer(io, opts) {
     for (const p of room.list()) n[p.team]++;
     return n[0] <= n[1] ? 0 : 1;
   }
+  function everyoneReady(room) {
+    const list = room.list().filter(p => p.connected);
+    return list.length > 0 && list.every(p => p.ready);
+  }
   function addToRoom(room, p) {
     let slot = room.players.findIndex(x => !x);
     if (slot < 0) return false;
@@ -378,6 +382,10 @@ function createGameServer(io, opts) {
       if (!need() || !me.room || me.room.host !== me || !allow(me, 'room', 5, 0.5)) return typeof ack === 'function' && ack({ ok: false });
       const room = me.room;
       if (room.status !== 'lobby' && room.status !== 'end') return typeof ack === 'function' && ack({ ok: false, err: 'state' });
+      if (room.status === 'lobby' && !everyoneReady(room)) {
+        emitTo(me, 'notice', { msg: 'All players must press READY before the match can start' });
+        return typeof ack === 'function' && ack({ ok: false, err: 'notready' });
+      }
       startMatch(room);
       if (typeof ack === 'function') ack({ ok: true });
     });

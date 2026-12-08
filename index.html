@@ -2815,6 +2815,7 @@ css.textContent = `
 #mpcon{position:fixed;left:50%;top:14px;transform:translateX(-50%);padding:6px 16px;background:#7a1a12ee;border:1px solid #ff6a5a;z-index:9;display:none;letter-spacing:.15em;font-weight:700}
 .olg{max-height:30vh;overflow:auto;width:min(520px,92vw)}.olg button{min-width:0;width:100%;text-align:left;padding:6px 12px;letter-spacing:.05em;margin-bottom:3px}
 #olr{border-color:var(--a);color:var(--a);min-width:150px}#olr.on{background:var(--a);color:#14100a}#olr:disabled{opacity:.4;cursor:default}
+#olgo:disabled{opacity:.45;cursor:not-allowed}#olgo:disabled:hover{background:#1b2227cc;color:var(--fg);transform:none}
 #olcw{margin-top:10px;width:min(520px,92vw);border:1px solid #2c363d;background:#0009;text-align:left}
 #olcm{height:116px;overflow-y:auto;padding:8px 10px;font-size:13px;line-height:1.45}
 #olcm .cm{word-wrap:break-word;overflow-wrap:anywhere;margin-bottom:3px}#olcm .cm b{color:var(--a);margin-right:6px}
@@ -2879,9 +2880,15 @@ pause = function () {
 };
 for (const id of ['mm2', 'mm3']) { const b = $(id); if (b) b.addEventListener('click', () => { if (ONL.inRoom) leaveRoom(); }); }
 
+function allReadyToStart(m) {
+  if (!m || m.status !== 'lobby') return true;
+  const online = (m.players || []).filter(p => p.on);
+  return online.length > 0 && online.every(p => p.ready);
+}
 const _start = start;
 start = function () {
   if (!ONL.inRoom) return _start();
+  if (ONL.lobby && !allReadyToStart(ONL.lobby)) { show('olb'); note('All players must press READY before the match can start'); return; }
   if (ONL.lobby && ONL.lobby.host === ONL.myId) emit('room:start');
   else { if (ONL.lobby && ONL.lobby.status === 'end') show('olb'); note('Waiting for the host to start the next match'); }
 };
@@ -2917,7 +2924,7 @@ function connect() {
     s.on('connect', onConnect);
     s.on('disconnect', () => { conEl.style.display = ONL.inRoom ? 'block' : 'none'; st('Disconnected — reconnecting…'); });
     s.on('connect_error', () => st('Cannot reach the server… (is it awake? free servers need ~30 s)'));
-    s.on('lobby', onLobby); s.on('chat', onChat); s.on('start', onStart); s.on('cd', onCd); s.on('go', () => { ONL.freeze = false; cdEl.style.display = 'none'; });
+    s.on('lobby', onLobby); s.on('chat', onChat); s.on('notice', e => note(e && e.msg)); s.on('start', onStart); s.on('cd', onCd); s.on('go', () => { ONL.freeze = false; cdEl.style.display = 'none'; });
     s.on('s', onSnap); s.on('sh', onShot); s.on('dmg', onDmg); s.on('hm', onHm); s.on('kill', onKill); s.on('rs', onRs); s.on('st', onStats);
     s.on('end', onEnd); s.on('join', onJoin); s.on('left', onLeft); s.on('away', e => setAway(e.id, true)); s.on('back', e => setAway(e.id, false));
     s.on('rej', e => { if (P && P.ws && P.ws[e.slot]) { P.ws[e.slot].mag = e.mag; P.ws[e.slot].res = e.res; } });
@@ -2993,7 +3000,10 @@ $$('olc').onclick = () => {
   const url = location.origin + location.pathname + '?room=' + (ONL.lobby ? ONL.lobby.code : '') + (/onrender\.com$|^localhost$/.test(location.hostname) ? '' : '&server=' + encodeURIComponent(serverUrl()));
   (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => note('Invite link copied'), () => prompt('Invite link', url));
 };
-$$('olgo').onclick = () => emit('room:start');
+$$('olgo').onclick = () => {
+  if (ONL.lobby && !allReadyToStart(ONL.lobby)) { note('All players must press READY before the match can start'); return; }
+  emit('room:start');
+};
 $$('olr').onclick = () => {
   if (!ONL.lobby || ONL.lobby.status !== 'lobby') return;
   const me = (ONL.lobby.players || []).find(p => p.id === ONL.myId) || {};
@@ -3009,10 +3019,10 @@ function onLobby(m) {
   ONL.lobby = m; ONL.myId = m.you; ONL.inRoom = true;
   const host = m.host === m.you, s = m.settings, tdm = s.mode === 'tdm';
   const me = m.players.find(p => p.id === m.you) || {};
-  const need = m.players.filter(p => p.id !== m.host && p.on), readyN = need.filter(p => p.ready).length;
+  const online = m.players.filter(p => p.on), readyN = online.filter(p => p.ready).length, allReady = online.length > 0 && readyN === online.length;
   $$('olh').textContent = 'ROOM ' + m.code;
   $$('olt').innerHTML = '<tr><th>Player</th>' + (tdm ? '<th>Team</th>' : '') + '<th>Ping</th><th>Status</th></tr>' + m.players.map(p =>
-    `<tr class="${p.on ? '' : 'off'}"><td>${esc(p.name)}${p.id === m.you ? ' (you)' : ''}</td>${tdm ? `<td class="t${p.team}">${p.team ? 'BRAVO' : 'ALPHA'}</td>` : ''}<td>${p.on ? p.ping + ' ms' : 'away'}</td><td>${p.id === m.host ? '★ host' : p.ready ? '✓ ready' : 'not ready'}</td></tr>`).join('');
+    `<tr class="${p.on ? '' : 'off'}"><td>${esc(p.name)}${p.id === m.you ? ' (you)' : ''}</td>${tdm ? `<td class="t${p.team}">${p.team ? 'BRAVO' : 'ALPHA'}</td>` : ''}<td>${p.on ? p.ping + ' ms' : 'away'}</td><td>${p.id === m.host ? '★ host · ' : ''}${p.ready ? '✓ ready' : 'not ready'}</td></tr>`).join('');
   const dis = host && m.status === 'lobby' ? '' : ' disabled';
   const cur0 = document.activeElement && document.activeElement.id;
   if (!$$('lmap') || $$('ols').dataset.k !== (host ? 'h' : 'g') + m.status) {
@@ -3026,6 +3036,7 @@ function onLobby(m) {
   } else { const set = (id, v) => { const e = $$(id); if (e && document.activeElement !== e) { if (e.type === 'checkbox') e.checked = !!v; else e.value = v; } }; set('lmap', s.map); set('lmode', s.mode); set('llim', s.limit); set('ldur', s.dur); set('lmax', s.max); set('lpub', s.pub); }
   const go = $$('olgo');
   go.style.display = host && (m.status === 'lobby' || m.status === 'end') ? '' : 'none';
+  go.disabled = !host || (m.status === 'lobby' && !allReady);
   const rb = $$('olr');
   if (rb) {
     rb.style.display = m.status === 'lobby' ? '' : 'none';
@@ -3034,7 +3045,8 @@ function onLobby(m) {
     rb.textContent = me.ready ? 'READY ✓' : 'READY';
   }
   if (Array.isArray(m.chat)) { ONL.chat = m.chat.slice(); chatRender(); }
-  $$('olst').textContent = m.status === 'lobby' ? (host ? 'You are the host — press READY, then start when everyone is set.' : 'Press READY when you are set. Waiting for the host to start…') + (need.length ? ` (${readyN}/${need.length} ready)` : '') : m.status === 'loading' ? 'Loading map…' : m.status === 'countdown' ? 'Get ready…' : m.status === 'play' ? 'Match in progress' : '';
+  const lobbyMsg = host ? (allReady ? 'Everyone is ready — start the match.' : `Waiting for all players to press READY (${readyN}/${online.length} ready).`) : (allReady ? 'Everyone is ready — waiting for the host to start…' : `Press READY when you are set (${readyN}/${online.length} ready).`);
+  $$('olst').textContent = m.status === 'lobby' ? lobbyMsg : m.status === 'loading' ? 'Loading map…' : m.status === 'countdown' ? 'Get ready…' : m.status === 'play' ? 'Match in progress' : '';
   if (G.st === 'end' && m.status === 'lobby') { /* keep end screen until the player chooses */ }
 }
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

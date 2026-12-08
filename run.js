@@ -60,6 +60,7 @@ function startMatch(io, game, settings, names) {
   const cr = cs[0].call('room:create', { settings });
   assert(cr.ok, 'create');
   for (let i = 1; i < cs.length; i++) assert(cs[i].call('room:join', { code: cr.code }).ok, 'join');
+  for (const c of cs) c.send('room:setready', { ready: true });
   cs[0].send('room:start');
   const room = game.rooms.get(cr.code);
   for (const c of cs) c.send('room:ready', { hash: game.mapHash[settings.map] });
@@ -152,6 +153,25 @@ test('match start flow: loading -> countdown -> play, snapshots flow', () => {
   assert(room.list().every(p => p.alive && p.spawned));
   assert.strictEqual(cs[0].last('start').cfg.map, 'urban');
   assert(cs[0].last('go'));
+});
+
+test('lobby: host cannot start until every connected player is ready', () => {
+  const { io, game } = setup();
+  const a = connect(io, 'A'), b = connect(io, 'B');
+  const r = a.call('room:create', { settings: { map: 'train', mode: 'ffa' } });
+  b.call('room:join', { code: r.code });
+  const room = game.rooms.get(r.code);
+  a.send('room:start');
+  assert.strictEqual(room.status, 'lobby', 'start refused while nobody is ready');
+  assert(a.last('notice') && /READY/.test(a.last('notice').msg), 'host is told why');
+  a.send('room:setready', { ready: true });
+  a.send('room:start');
+  assert.strictEqual(room.status, 'lobby', 'the host being ready alone is not enough');
+  b.send('room:setready', { ready: true });
+  assert.strictEqual(a.last('lobby').players.every(p => p.ready), true, 'lobby shows everyone ready');
+  a.send('room:start');
+  assert.strictEqual(room.status, 'loading', 'all players ready allows the match to start');
+  assert(a.last('lobby').players.every(p => p.ready === false), 'ready is reset for the match');
 });
 
 test('movement: server simulation == client prediction (no drift over 3 s of running)', () => {
@@ -393,6 +413,7 @@ test('trust mode: map hash mismatch falls back to validated client positions', (
   const cs = ['A', 'B'].map(n => connect(io, n));
   const cr = cs[0].call('room:create', { settings: { map: 'train', mode: 'ffa' } });
   cs[1].call('room:join', { code: cr.code });
+  cs[0].send('room:setready', { ready: true }); cs[1].send('room:setready', { ready: true });
   cs[0].send('room:start');
   cs[0].send('room:ready', { hash: 'wrong:1' }); cs[1].send('room:ready', { hash: game.mapHash.train });
   const room = game.rooms.get(cr.code);
