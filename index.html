@@ -1333,8 +1333,9 @@ function updP(dt){const p=P;audTick(dt);
  p.slide=p.slide||0;p.slideCd=p.slideCd||0;p.slideV=p.slideV||0;p.slideX=p.slideX||0;p.slideZ=p.slideZ||0;
  const crouchKey=!!(K.ControlLeft||K.KeyC);
  const ix=cl((K.KeyD?1:0)-(K.KeyA?1:0)+TM.x,-1,1),iz=cl((K.KeyW?1:0)-(K.KeyS?1:0)+TM.z,-1,1),l=TM.a?Math.max(1,Math.hypot(ix,iz)):(Math.hypot(ix,iz)||1);
- const sprint=K.ShiftLeft&&iz>0&&!crouchKey&&p.ads<.2&&p.rl<=0,speed0=Math.hypot(p.vx,p.vz);
- const slideStart=!!(crouchKey&&!p.crPrev&&sprint&&p.gr&&p.slide<=0&&p.slideCd<=0&&speed0>4);
+ const wantSprint=K.ShiftLeft&&iz>0&&p.ads<.2&&p.rl<=0,speed0=Math.hypot(p.vx,p.vz);
+ const sprint=wantSprint&&!crouchKey;
+ const slideStart=!!(crouchKey&&!p.crPrev&&wantSprint&&p.gr&&p.slide<=0&&p.slideCd<=0&&speed0>4);
  if(slideStart){p.slide=.85;p.slideCd=1.15;p.slideV=Math.max(7.6,speed0*1.06);p.slideX=speed0>.1?p.vx/speed0:-Math.sin(yaw);p.slideZ=speed0>.1?p.vz/speed0:-Math.cos(yaw)}
  p.crPrev=crouchKey;p.cr=crouchKey;const sp=sprint&&p.slide<=0;p.sp=sp;p.slideStarted=slideStart;
  try{if(window.TUI&&TUI.crouch)TUI.crouch(!!sp)}catch(e){/* HUD not ready */}
@@ -2962,7 +2963,7 @@ if (location.protocol === 'file:') { $$('osl').style.display = ''; $$('osv').sty
     b.onclick = () => { try { ainit(); } catch (e) { /* ignore */ } show('onl'); st('Scanning the network…'); ONL.seedMaps = true; connect().then(() => refreshServers()).catch(e => st('Could not reach the server: ' + (e && e.message || e))); };
   }
 }
-$$('obk').addEventListener('click', () => { ONL.seedMaps = false; });
+$$('obk').onclick = () => { ONL.seedMaps = false; show('m'); };
 
 /* ---------------------------------------------------------------- show / pause / leave wrappers */
 const _show = show;
