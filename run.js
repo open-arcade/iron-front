@@ -289,6 +289,45 @@ test('movement: sprint + crouch slides, decelerates and cannot chain', () => {
   assert.strictEqual(dec[0].slide, true, 'slide request survives the input codec');
 });
 
+test('movement: releasing crouch mid-slide stands up and keeps running', () => {
+  const w = new SH.World([]);
+  const st = { x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, gr: true };
+  for (let i = 0; i < 30; i++) SH.stepMove(w, st, { ix: 0, iz: 1, yaw: 0, sp: true, cr: false, slide: false }, 0.016);
+  const stamBefore = st.stam;
+  SH.stepMove(w, st, { ix: 0, iz: 1, yaw: 0, sp: false, cr: true, slide: true }, 0.016);
+  assert(st.slide > 0.8, 'slide started');
+  assert(Math.abs((stamBefore - st.stam) - SH.C.STAM_SLIDE) < 0.01, 'starting a slide spends stamina');
+  SH.stepMove(w, st, { ix: 0, iz: 1, yaw: 0, sp: true, cr: false, slide: false }, 0.016);
+  assert.strictEqual(st.slide, 0, 'releasing crouch ends the slide');
+  const runSpeed = Math.hypot(st.vx, st.vz);
+  assert(runSpeed > 6, 'slide momentum carries into the run: ' + runSpeed.toFixed(2));
+  for (let i = 0; i < 10; i++) SH.stepMove(w, st, { ix: 0, iz: 1, yaw: 0, sp: true, cr: false, slide: false }, 0.016);
+  assert(Math.hypot(st.vx, st.vz) > 6.5, 'still running after standing up');
+});
+
+test('movement: sprint stamina drains, recovers and gates sprint + slide', () => {
+  const w = new SH.World([]);
+  const st = { x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, gr: true };
+  for (let i = 0; i < 60; i++) SH.stepMove(w, st, { ix: 0, iz: 1, yaw: 0, sp: true, cr: false, slide: false }, 0.016);
+  assert(st.stam < 0.95 && st.stam > 0.7, 'sprinting drains stamina: ' + st.stam.toFixed(2));
+  let steps = 0;
+  while (!st.exh && steps < 1000) { SH.stepMove(w, st, { ix: 0, iz: 1, yaw: 0, sp: true, cr: false, slide: false }, 0.016); steps++; }
+  assert(st.exh, 'holding sprint eventually empties the bar');
+  assert.strictEqual(st.stam, 0, 'the bar is empty');
+  assert(steps > 200 && steps < 600, 'sprint lasts a few seconds, not forever: ' + (steps * 0.016).toFixed(1) + 's');
+  for (let i = 0; i < 30; i++) SH.stepMove(w, st, { ix: 0, iz: 1, yaw: 0, sp: true, cr: false, slide: false }, 0.016);
+  assert(Math.hypot(st.vx, st.vz) < 5, 'cannot keep sprinting while exhausted: ' + Math.hypot(st.vx, st.vz).toFixed(2));
+  for (let i = 0; i < 240; i++) SH.stepMove(w, st, { ix: 0, iz: 1, yaw: 0, sp: false, cr: false, slide: false }, 0.016);
+  assert(st.stam > 0.5, 'resting refills the bar: ' + st.stam.toFixed(2));
+  assert.strictEqual(st.exh, false, 'exhaustion clears once stamina recovers');
+  st.stam = 0.1; st.exh = false; st.slide = 0; st.slideCd = 0;
+  for (let i = 0; i < 30; i++) SH.stepMove(w, st, { ix: 0, iz: 1, yaw: 0, sp: true, cr: false, slide: false }, 0.016);
+  SH.stepMove(w, st, { ix: 0, iz: 1, yaw: 0, sp: false, cr: true, slide: true }, 0.016);
+  assert.strictEqual(st.slide, 0, 'a drained operator cannot slide');
+  const snap = SH.decodeSnapshot(SH.encodeSnapshot({ full: 1, time: 5, ack: 0, hp: 100, x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, gr: 1, epoch: 1, stam: 0.42, stamCd: 0.3, exh: true }, []));
+  assert(Math.abs(snap.stam - 0.42) < 0.01 && Math.abs(snap.stamCd - 0.3) < 0.02 && snap.exh, 'stamina survives the snapshot');
+});
+
 test('movement: server simulation == client prediction (no drift over 3 s of running)', () => {
   const { io, game } = setup();
   const { cs, room } = startMatch(io, game, { map: 'urban', mode: 'ffa' }, ['A', 'B']);
@@ -460,6 +499,24 @@ test('tdm: score limit ends the match and reports results', () => {
   const e = cs[0].last('end');
   assert.strictEqual(e.S2[a.team], 5);
   assert.strictEqual(e.rows.find(r => r.id === a.id).k, 5);
+});
+
+test('rematch: a finished match requires everyone to press READY again', () => {
+  const { io, game } = setup();
+  const { cs, room } = startMatch(io, game, { map: 'train', mode: 'ffa', dur: 1 }, ['A', 'B']);
+  advance(game, 61000);
+  assert.strictEqual(room.status, 'end');
+  assert(room.list().every(p => p.ready === false), 'ready is cleared when the match ends');
+  cs[0].send('room:start');
+  assert.strictEqual(room.status, 'end', 'the host alone cannot restart a finished match');
+  assert(cs[0].last('notice') && /READY/.test(cs[0].last('notice').msg), 'host is told why');
+  cs[0].send('room:setready', { ready: true });
+  cs[0].send('room:start');
+  assert.strictEqual(room.status, 'end', 'still waiting for the other player');
+  cs[1].send('room:setready', { ready: true });
+  assert(room.list().every(p => p.ready), 'ready works from the results screen');
+  cs[0].send('room:start');
+  assert.strictEqual(room.status, 'loading', 'all ready: the rematch starts');
 });
 
 test('ffa: time limit ends the match', () => {

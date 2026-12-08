@@ -106,6 +106,7 @@ class Player {
     this.rl = 0; this.rlSlot = 0; this.nextFire = [0, 0]; this.swUntil = 0;
     this.lastSeq = -1; this.epoch = 0; this.budget = 0.3; this.lastIn = 0; this.viol = 0; this.respawnAt = 0;
     this.slide = 0; this.slideCd = 0; this.slideV = 0; this.slideX = 0; this.slideZ = 0; this.crPrev = false;
+    this.stam = 1; this.stamCd = 0; this.exh = false; this.spr = false;
     this.hist = []; this.meleeCd = 0; this.place = 0; this.lastDiv = 0;
     this.clientPos = null;
   }
@@ -367,7 +368,7 @@ function createGameServer(io, opts) {
       sendLobby(room);
     });
     sock.on('room:setready', d => {
-      if (!need() || !me.room || me.room.status !== 'lobby' || !allow(me, 'ready', 12, 4)) return;
+      if (!need() || !me.room || (me.room.status !== 'lobby' && me.room.status !== 'end') || !allow(me, 'ready', 12, 4)) return;
       const want = !!(d && d.ready);
       if (me.ready === want) return;
       me.ready = want;
@@ -393,7 +394,8 @@ function createGameServer(io, opts) {
       if (!need() || !me.room || me.room.host !== me || !allow(me, 'room', 5, 0.5)) return typeof ack === 'function' && ack({ ok: false });
       const room = me.room;
       if (room.status !== 'lobby' && room.status !== 'end') return typeof ack === 'function' && ack({ ok: false, err: 'state' });
-      if (room.status === 'lobby' && !everyoneReady(room)) {
+      /* a rematch needs a fresh round of READY presses too, so the host cannot relaunch over AFK players */
+      if (!everyoneReady(room)) {
         emitTo(me, 'notice', { msg: 'All players must press READY before the match can start' });
         return typeof ack === 'function' && ack({ ok: false, err: 'notready' });
       }
@@ -558,6 +560,7 @@ function createGameServer(io, opts) {
     p.x = sp.x; p.y = sp.y; p.z = sp.z; p.vx = p.vz = p.vy = 0; p.gr = true; p.yaw = sp.yaw; p.pitch = 0;
     p.hp = 100; p.alive = true; p.spawned = true; p.inv = C.SPAWN_PROT; p.lh = 99; p.dm = {}; p.cr = false; p.sp = false;
     p.slide = 0; p.slideCd = 0; p.slideV = 0; p.slideX = 0; p.slideZ = 0; p.crPrev = false;
+    p.stam = 1; p.stamCd = 0; p.exh = false; p.spr = false;
     p.epoch = (p.epoch + 1) & 255; p.budget = 0.3; p.lastIn = nowS(); p.respawnAt = 0; p.hist.length = 0;
     resetWeapons(p);
     if (announce) emitRoom(room, 'rs', { id: p.id, x: sp.x, y: sp.y, z: sp.z, yaw: sp.yaw, ep: p.epoch, ws: p.ws.map(w => [w.mag, w.res]) });
@@ -669,6 +672,7 @@ function createGameServer(io, opts) {
       if (!p.trust && w) {
         const ws = p.loadout.st[inp.slot ? 1 : 0];
         stepMove(w, p, { ix: inp.ix, iz: inp.iz, yaw: inp.yaw, sp: inp.sp, cr: inp.cr, jump: inp.jump, ads: inp.ads, spd: ws.spd, analog: inp.analog, slide: inp.slide }, dt);
+        p.sp = p.spr; /* the simulation owns sprint after stamina is considered */
       }
     }
     if (p.trust && live && list.pos) trustMove(p, list.pos, now);
@@ -831,7 +835,7 @@ function createGameServer(io, opts) {
       p.sentFull = true;
       const list = (full ? all : changed).filter(e => e.id !== p.id);
       if (!full && !list.length && room.tickN % 2) continue; // nothing changed: skip this packet
-      const buf = SH.encodeSnapshot({ full, time: tm, ack: p.lastSeq < 0 ? 0 : p.lastSeq, hp: p.hp, x: p.x, y: p.y, z: p.z, vx: p.vx, vz: p.vz, vy: p.vy, gr: p.gr, epoch: p.epoch, slide: p.slide, slideCd: p.slideCd, cr: p.cr }, list);
+      const buf = SH.encodeSnapshot({ full, time: tm, ack: p.lastSeq < 0 ? 0 : p.lastSeq, hp: p.hp, x: p.x, y: p.y, z: p.z, vx: p.vx, vz: p.vz, vy: p.vy, gr: p.gr, epoch: p.epoch, slide: p.slide, slideCd: p.slideCd, cr: p.cr, stam: p.stam, stamCd: p.stamCd, exh: p.exh }, list);
       (p.sock.volatile || p.sock).emit('s', buf);
     }
   }

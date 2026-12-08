@@ -16,7 +16,7 @@ table{border-collapse:collapse;min-width:420px;background:#0008}td,th{padding:4p
 #mm{position:absolute;left:12px;top:12px;border:2px solid #fff6;border-radius:4px;background:#0008}
 #kf{position:absolute;right:12px;top:12px;text-align:right;font-weight:600}#kf div{background:#0008;margin-bottom:3px;padding:2px 8px;animation:f .2s}
 #kn{position:absolute;left:50%;top:62%;transform:translateX(-50%);font-size:22px;font-weight:800;color:var(--a);letter-spacing:.1em;opacity:0;transition:opacity .3s}
-#hp{position:absolute;left:24px;bottom:24px;width:260px}#hp div{height:10px;background:#0008;border:1px solid #fff5}#hpb{display:block;height:100%;background:#5fd16a;width:100%}
+#hp{position:absolute;left:24px;bottom:24px;width:260px}#hp div{height:10px;background:#0008;border:1px solid #fff5}#hpb{display:block;height:100%;background:#5fd16a;width:100%}#hp #stb{height:6px;margin-top:4px}#stf{display:block;height:100%;width:100%;background:#f5a623;transition:width .12s,background .2s}
 #am{position:absolute;right:28px;bottom:20px;font-size:44px;font-weight:800}#am small{font-size:20px;opacity:.7}
 #vg{position:absolute;inset:0;background:radial-gradient(transparent 45%,#c00 130%);opacity:0}
 #scope{position:absolute;inset:0;display:none;background:radial-gradient(circle,transparent 0 30vmin,#000 30.3vmin)}#scope:before{content:"";position:absolute;top:0;bottom:0;left:50%;width:1px;background:#000}#scope:after{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:#000}
@@ -202,7 +202,7 @@ body.optOn #ch{visibility:hidden}
 <div id="hud"><div id="ch"><i></i><i></i><i></i><i></i></div><div id="hm"></div>
 <div id="top"><span id="s0">0</span><span id="tm">10:00</span><span id="s1">0</span></div>
 <canvas id="mm" width="150" height="150"></canvas><div id="kf"></div><div id="kn"></div>
-<div id="hp"><span id="wn"></span><div><b id="hpb"></b></div></div><div id="am"></div><div id="vg"></div><div id="scope"></div><div id="dd"></div></div>
+<div id="hp"><span id="wn"></span><div><b id="hpb"></b></div><div id="stb"><i id="stf"></i></div></div><div id="am"></div><div id="vg"></div><div id="scope"></div><div id="dd"></div></div>
 <div id="sb"></div>
 
 <div class="ov on" id="m"><div class="brand"><h1>IRON<b>FRONT</b></h1><div class="sub">TACTICAL MULTIPLAYER · 3D FPS</div></div>
@@ -1263,12 +1263,12 @@ function botMesh(col,id,team,cf){cf=cf||{};const v=mode==='tdm'?[[0,3,2],[1,4,2]
 function botMeshOld(c){const g=new T.Group(),m=new T.MeshLambertMaterial({color:c}),sk=new T.MeshLambertMaterial({color:0xc69c78}),dk=new T.MeshLambertMaterial({color:0x222}),add=(w,h,d,x,y,z,mt)=>{const q=new T.Mesh(new T.BoxGeometry(w,h,d),mt);q.position.set(x,y,z);q.castShadow=true;g.add(q);return q};
  add(.5,.62,.28,0,1.2,0,m);const l1=add(.2,.8,.24,-.14,.4,0,dk),l2=add(.2,.8,.24,.14,.4,0,dk);add(.18,.2,.18,0,1.62,0,sk);add(.24,.12,.24,0,1.76,0,m);add(.12,.5,.12,-.32,1.2,-.12,m);add(.12,.5,.12,.32,1.25,-.25,m);add(.07,.1,.6,.15,1.25,-.5,dk);
  const fl=new T.Mesh(new T.PlaneGeometry(.3,.3),FM);fl.position.set(.15,1.28,-.85);fl.visible=false;g.add(fl);g.userData={l1,l2,fl};return g}
-function mkF(name,team,isP,id){const f={id,name,team,isP,x:0,y:0,z:0,vy:0,vx:0,vz:0,yaw:0,hp:100,alive:true,k:0,d:0,a:0,dm:{},inv:0,lh:9,dT:0,cr:0,gr:1,st:'patrol',path:[],pi:0,pT:0,rt:0,fT:0,mag:30,rl:0,bc:0,seen:9,sd:1,et:0,sT:0,stk:0,px:0,pz:0,ads:0,sw:0,sct:0,sc:0,ft:0,rk:0,mov:0,eh:1.65,cw:0,held:0,fs:0,slide:0,slideCd:0,slideV:0,slideX:0,slideZ:0,crPrev:false,slideStarted:false,sprintGrace:0,sliding:false,dust:null,dustAcc:0,sm:0,role:ROLES[id%6]};
+function mkF(name,team,isP,id){const f={id,name,team,isP,x:0,y:0,z:0,vy:0,vx:0,vz:0,yaw:0,hp:100,alive:true,k:0,d:0,a:0,dm:{},inv:0,lh:9,dT:0,cr:0,gr:1,st:'patrol',path:[],pi:0,pT:0,rt:0,fT:0,mag:30,rl:0,bc:0,seen:9,sd:1,et:0,sT:0,stk:0,px:0,pz:0,ads:0,sw:0,sct:0,sc:0,ft:0,rk:0,mov:0,eh:1.65,cw:0,held:0,fs:0,slide:0,slideCd:0,slideV:0,slideX:0,slideZ:0,crPrev:false,slideStarted:false,sprintGrace:0,sliding:false,stam:1,stamCd:0,exh:false,dust:null,dustAcc:0,sm:0,role:ROLES[id%6]};
  if(!isP){const col=mode==='tdm'?(team?0xa33a2f:0x2f5d9f):new T.Color().setHSL(R(),.5,.4).getHex();f.gl=genGL(id,team);f.mesh=botMesh(col,id,team,{gl:f.gl});sc.add(f.mesh);f.bar=new T.Mesh(new T.PlaneGeometry(.7,.08),new T.MeshBasicMaterial({color:0x5fd16a,depthTest:false}));f.bar.renderOrder=9;sc.add(f.bar)}return f}
 function spawn(f){let x=0,z=0;
  if(mode==='tdm'){const s=f.team?-1:1;for(let i=0;i<20;i++){x=R()*28-14;z=s*(33+R()*4);if(!grid[ci(x,z)])break}f.yaw=f.team?PI:0}
  else{let bd=-1;for(let i=0;i<14;i++){const p=rndFree();let md=99;for(const o of F)if(o!==f&&o.alive)md=Math.min(md,Math.hypot(o.x-p[0],o.z-p[1]));if(md>bd){bd=md;x=p[0];z=p[1]}}f.yaw=R()*PI*2}
- Object.assign(f,{x,z,y:0,vy:0,vx:0,vz:0,hp:100,alive:true,inv:2,lh:9,dm:{},mag:30,rl:0,tgt:null,path:[],pi:0,want:null,seen:9,st:'patrol',dT:0,slide:0,slideCd:0,slideV:0,slideX:0,slideZ:0,crPrev:false,slideStarted:false,sprintGrace:0,sliding:false,sm:0});
+ Object.assign(f,{x,z,y:0,vy:0,vx:0,vz:0,hp:100,alive:true,inv:2,lh:9,dm:{},mag:30,rl:0,tgt:null,path:[],pi:0,want:null,seen:9,st:'patrol',dT:0,slide:0,slideCd:0,slideV:0,slideX:0,slideZ:0,crPrev:false,slideStarted:false,sprintGrace:0,sliding:false,stam:1,stamCd:0,exh:false,sm:0});
  if(f.mesh){f.mesh.rotation.x=0;f.mesh.visible=true}
  if(f.isP){yaw=f.yaw;pitch=0;cam.rotation.z=0;P.eh=1.65;P.ws=[0,1].map(i=>({mag:W[S['p'+i]].mag,res:W[S['p'+i]].res}));P.cw=0;P.rl=0;P.rk=0;P.ads=0;P.sw=0;$('dd').style.display='none';vis()}}
 function go(b,st){b.st=st;b.sT=0;b.et=0}
@@ -1326,19 +1326,25 @@ function bot(b,dt){const D=DIF[G.dif],M=b.mesh;
  b.bar.position.set(b.x,b.y+2.1,b.z);b.bar.quaternion.copy(cam.quaternion);b.bar.scale.x=Math.max(.01,b.hp/100);b.bar.material.color.setHex(hos(P,b)?0xd6453b:0x5fd16a);b.bar.visible=Math.hypot(b.x-P.x,b.z-P.z)<45}
 
 /* ---------- player ---------- */
+/* stamina constants mirror shared.js stepMove so offline play and online prediction agree */
+const STC=(()=>{const c=(typeof IFShared!=='undefined'&&IFShared.C)||{};return{STAM_DRAIN:c.STAM_DRAIN||.17,STAM_DELAY:c.STAM_DELAY||.7,STAM_REGEN:c.STAM_REGEN||.3,STAM_SLIDE:c.STAM_SLIDE||.22,STAM_RECOVER:c.STAM_RECOVER||.2}})();
 function updP(dt){const p=P;audTick(dt);
- if(!p.alive){p.dT+=dt;if(p.rag&&p.rag.pts){const hp=p.rag.pts[0];cam.position.set(hp.x,Math.max(hp.y+.08,.15),hp.z)}else cam.position.set(p.x,Math.max(p.y+.35,cam.position.y-dt*2.5),p.z);cam.rotation.z=Math.min(.7,cam.rotation.z+dt*1.5);if(p.dT>3.5){if(G.br){endM();return}spawn(p)}return}
+ if(!p.alive){p.dT+=dt;/* in battle royale the spectator camera owns the view; running the death camera as well made it jitter */if(!window.IFSPECING){if(p.rag&&p.rag.pts){const hp=p.rag.pts[0];cam.position.set(hp.x,Math.max(hp.y+.08,.15),hp.z)}else cam.position.set(p.x,Math.max(p.y+.35,cam.position.y-dt*2.5),p.z);cam.rotation.z=Math.min(.7,cam.rotation.z+dt*1.5)}if(p.dT>3.5){if(G.br){endM();return}spawn(p)}return}
  p.inv-=dt;p.lh+=dt;if(p.lh>5&&p.hp<100)p.hp=Math.min(100,p.hp+30*dt);
  const w=cur(),ws=p.ws[p.cw];
  p.slide=p.slide||0;p.slideCd=p.slideCd||0;p.slideV=p.slideV||0;p.slideX=p.slideX||0;p.slideZ=p.slideZ||0;
  const crouchKey=!!(K.ControlLeft||K.KeyC);
  const ix=cl((K.KeyD?1:0)-(K.KeyA?1:0)+TM.x,-1,1),iz=cl((K.KeyW?1:0)-(K.KeyS?1:0)+TM.z,-1,1),l=TM.a?Math.max(1,Math.hypot(ix,iz)):(Math.hypot(ix,iz)||1);
- p.sprintGrace=p.sprintGrace||0;
+ p.sprintGrace=p.sprintGrace||0;p.stam=p.stam==null?1:p.stam;p.stamCd=p.stamCd||0;p.exh=!!p.exh;
  const wantSprint=K.ShiftLeft&&iz>0&&p.ads<.2&&p.rl<=0,speed0=Math.hypot(p.vx,p.vz);
- const sprint=wantSprint&&!crouchKey;
+ const sprint=wantSprint&&!crouchKey&&!p.exh&&p.stam>0;
  if(sprint&&speed0>4)p.sprintGrace=.5;else p.sprintGrace=Math.max(0,p.sprintGrace-dt);
- const slideStart=!!(crouchKey&&!p.crPrev&&(wantSprint||p.sprintGrace>0)&&p.gr&&p.slide<=0&&p.slideCd<=0&&speed0>4);
- if(slideStart){p.slide=.85;p.slideCd=1.15;p.slideV=Math.max(7.6,speed0*1.06);p.slideX=speed0>.1?p.vx/speed0:-Math.sin(yaw);p.slideZ=speed0>.1?p.vz/speed0:-Math.cos(yaw)}
+ const slideStart=!!(crouchKey&&!p.crPrev&&(wantSprint||p.sprintGrace>0)&&p.gr&&p.slide<=0&&p.slideCd<=0&&speed0>4&&p.stam>=STC.STAM_SLIDE);
+ if(slideStart){p.slide=.85;p.slideCd=1.15;p.slideV=Math.max(7.6,speed0*1.06);p.slideX=speed0>.1?p.vx/speed0:-Math.sin(yaw);p.slideZ=speed0>.1?p.vz/speed0:-Math.cos(yaw);p.stam=Math.max(0,p.stam-STC.STAM_SLIDE);p.stamCd=STC.STAM_DELAY;if(p.stam<=0)p.exh=true}
+ /* let go of crouch and the operator pops back up mid-slide, carrying the momentum into the run */
+ if(p.slide>0&&!crouchKey)p.slide=0;
+ if(sprint){p.stam=Math.max(0,p.stam-STC.STAM_DRAIN*dt);p.stamCd=STC.STAM_DELAY;if(p.stam<=0)p.exh=true}
+ else{p.stamCd=Math.max(0,p.stamCd-dt);if(p.stamCd<=0){p.stam=Math.min(1,p.stam+STC.STAM_REGEN*dt);if(p.exh&&p.stam>=STC.STAM_RECOVER)p.exh=false}}
  p.crPrev=crouchKey;p.cr=crouchKey;const sp=sprint&&p.slide<=0;p.sp=sp;p.slideStarted=slideStart;
  try{if(window.TUI&&TUI.crouch)TUI.crouch(!!(sp||p.slide>0||p.sprintGrace>0))}catch(e){/* HUD not ready */}
  if(p.slideCd>0)p.slideCd=Math.max(0,p.slideCd-dt);
@@ -1377,7 +1383,7 @@ function endM(){if(G.st!=='play')return;G.st='end';if(document.pointerLockElemen
  $('et').textContent=t;$('et').className=t==='VICTORY'?'win':t==='DEFEAT'?'lose':'';
  $('eb').innerHTML=`<div class="rs"><div><b>${G.br?'#'+(P.alive?1:(P.place||F.length)):mode==='tdm'?S2[0]+' – '+S2[1]:P.k}</b>${G.br?'PLACEMENT':mode==='tdm'?'ALPHA – BRAVO':'KILLS'}</div><div><b>${(el/60|0)}:${String(el%60).padStart(2,'0')}</b>DURATION</div><div><b>${P.k}</b>KILLS</div><div><b>${P.d}</b>DEATHS</div><div><b>${P.a}</b>ASSISTS</div><div><b>${kd}</b>K/D</div></div><p>TOP PERFORMERS: ${top.map(f=>f.name+' ('+f.k+')').join(' · ')}</p>`+sbH();
  $('hud').style.display='none';show('en')}
-function hud(){const p=P,w=cur(),ws=p.ws[p.cw];$('hpb').style.width=Math.max(0,p.hp)+'%';$('hpb').style.background=p.hp<35?'#d6453b':'#5fd16a';$('wn').textContent=(mode==='tdm'?(p.team?'BRAVO':'ALPHA'):'FFA')+' · '+w.n+' · '+(w.auto?'AUTO':'SEMI');$('am').innerHTML=`${ws.mag} <small>/ ${ws.res}</small>`+(p.rl>0?'<small> RELOADING</small>':'');
+function hud(){const p=P,w=cur(),ws=p.ws[p.cw];$('hpb').style.width=Math.max(0,p.hp)+'%';$('hpb').style.background=p.hp<35?'#d6453b':'#5fd16a';const stm=Math.max(0,Math.min(1,p.stam==null?1:p.stam));$('stf').style.width=(stm*100)+'%';$('stf').style.background=p.exh?'#c2503c':stm<.3?'#e0a53a':'#f5a623';$('wn').textContent=(mode==='tdm'?(p.team?'BRAVO':'ALPHA'):'FFA')+' · '+w.n+' · '+(w.auto?'AUTO':'SEMI');$('am').innerHTML=`${ws.mag} <small>/ ${ws.res}</small>`+(p.rl>0?'<small> RELOADING</small>':'');
  const t=Math.max(0,G.time|0);$('tm').textContent=((t/60)|0)+':'+String(t%60).padStart(2,'0');if(mode==='tdm'){$('s0').textContent=S2[0];$('s1').textContent=S2[1]}else{$('s0').textContent=P.k;$('s1').textContent=Math.max(...F.map(f=>f.k))}
  const v=$('vg');v.style.opacity=Math.max(+v.style.opacity-.02,p.hp<35?.25+Math.sin(G.now*6)*.1:0);
  const x=$('mm').getContext('2d');x.drawImage(mb,0,0);const q=1.875;for(const f of F){if(!f.alive)continue;const e=!f.isP&&hos(P,f);if(e&&!(f.ft>0||los(P.x,P.y+1.5,P.z,f.x,f.y+1.2,f.z)))continue;x.fillStyle=f.isP?'#f5a623':e?'#ff4a3a':'#4aa8ff';x.beginPath();x.arc((f.x+40)*q,(f.z+40)*q,f.isP?4:3,0,7);x.fill()}
@@ -2988,7 +2994,7 @@ pause = function () {
 for (const id of ['mm2', 'mm3']) { const b = $(id); if (b) b.addEventListener('click', () => { if (ONL.inRoom) leaveRoom(); }); }
 
 function allReadyToStart(m) {
-  if (!m || m.status !== 'lobby') return true;
+  if (!m || (m.status !== 'lobby' && m.status !== 'end')) return true;
   const online = (m.players || []).filter(p => p.on);
   return online.length > 0 && online.every(p => p.ready);
 }
@@ -3147,7 +3153,7 @@ $$('olgo').onclick = () => {
   emit('room:start');
 };
 $$('olr').onclick = () => {
-  if (!ONL.lobby || ONL.lobby.status !== 'lobby') return;
+  if (!ONL.lobby || (ONL.lobby.status !== 'lobby' && ONL.lobby.status !== 'end')) return;
   const me = (ONL.lobby.players || []).find(p => p.id === ONL.myId) || {};
   emit('room:setready', { ready: !me.ready });
 };
@@ -3204,17 +3210,17 @@ function onLobby(m) {
   } else { const set = (id, v) => { const e = $$(id); if (e && document.activeElement !== e) { if (e.type === 'checkbox') e.checked = !!v; else e.value = v; } }; set('lmap', s.map); set('lmode', s.mode); set('llim', s.limit); set('ldur', s.dur); set('lmax', s.max); set('lpub', s.pub); }
   const go = $$('olgo');
   go.style.display = host && (m.status === 'lobby' || m.status === 'end') ? '' : 'none';
-  go.disabled = !host || (m.status === 'lobby' && !allReady);
-  const rb = $$('olr');
+  go.disabled = !host || ((m.status === 'lobby' || m.status === 'end') && !allReady);
+  const rb = $$('olr'), canReady = m.status === 'lobby' || m.status === 'end';
   if (rb) {
-    rb.style.display = m.status === 'lobby' ? '' : 'none';
-    rb.disabled = m.status !== 'lobby';
+    rb.style.display = canReady ? '' : 'none';
+    rb.disabled = !canReady;
     rb.classList.toggle('on', !!me.ready);
     rb.textContent = me.ready ? 'READY ✓' : 'READY';
   }
   if (Array.isArray(m.chat)) { ONL.chat = m.chat.slice(); chatRender(); }
   const lobbyMsg = host ? (allReady ? 'Everyone is ready — start the match.' : `Waiting for all players to press READY (${readyN}/${online.length} ready).`) : (allReady ? 'Everyone is ready — waiting for the host to start…' : `Press READY when you are set (${readyN}/${online.length} ready).`);
-  $$('olst').textContent = m.status === 'lobby' ? lobbyMsg : m.status === 'loading' ? 'Loading map…' : m.status === 'countdown' ? 'Get ready…' : m.status === 'play' ? 'Match in progress' : '';
+  $$('olst').textContent = (m.status === 'lobby' || m.status === 'end') ? lobbyMsg : m.status === 'loading' ? 'Loading map…' : m.status === 'countdown' ? 'Get ready…' : m.status === 'play' ? 'Match in progress' : '';
   if (G.st === 'end' && m.status === 'lobby') { /* keep end screen until the player chooses */ }
 }
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -3408,6 +3414,7 @@ function specUI() {
 function beginSpectate(killer) {
   if (!ONL.inRoom || !P) return;
   ONL.spec = { active: true, idx: 0, snap: true, killer: killer && killer !== P ? (killer.name || 'OPERATOR') : (killer === P ? P.name : 'THE STORM') };
+  window.IFSPECING = true;
   const l = specList();
   if (mode === 'tdm' && l.length) { const i = l.findIndex(f => f.team === P.team); if (i >= 0) ONL.spec.idx = i; }
   $$('mpdk').innerHTML = 'BY <b>' + esc(ONL.spec.killer).toUpperCase() + '</b>';
@@ -3418,6 +3425,7 @@ function beginSpectate(killer) {
   if (document.pointerLockElement) document.exitPointerLock();
 }
 function endSpectate() {
+  window.IFSPECING = false;
   if (!ONL.spec) return;
   ONL.spec = null;
   deadEl.classList.remove('on');
@@ -3460,7 +3468,7 @@ function specCam(dt) {
 const _die = die;
 die = function (v, a, head) {
   _die(v, a, head);
-  if (ONL.inRoom && v === P && G.st === 'play') beginSpectate(a);
+  if (ONL.inRoom && G.br && v === P && G.st === 'play') beginSpectate(a);
 };
 $$('mppv').onclick = () => specCycle(-1);
 $$('mpnx').onclick = () => specCycle(1);
@@ -3552,6 +3560,8 @@ function onSnap(buf) {
   for (const p of h.players) { seen.add(p.id); push(p.id, h.time, p); }
   if (!h.full) for (const [nid, a] of ONL.buf) if (!seen.has(nid) && a.length) { const l = a[a.length - 1]; push(nid, h.time, l); }
   if (P && P.alive && ONL.on && h.epoch === ONL.epoch) reconcile(h);
+  /* the server owns stamina: snap the bar over when the prediction drifts far from it */
+  if (P && ONL.on && typeof h.stam === 'number' && Math.abs(h.stam - (P.stam == null ? 1 : P.stam)) > 0.25) { P.stam = h.stam; P.stamCd = h.stamCd || 0; P.exh = !!h.exh; }
   if (P && ONL.on) P.hp = h.hp;
 }
 function push(nid, t, s) {
@@ -3580,15 +3590,15 @@ function reconcile(h) {
   hist.splice(0, i + 1);
   if (err < 0.045 && Math.hypot(ps.vx - h.vx, ps.vz - h.vz) < 0.4) return;
   const sv = Math.hypot(h.vx, h.vz);
-  const st = { x: h.x, y: h.y, z: h.z, vx: h.vx, vz: h.vz, vy: h.vy, gr: h.gr, slide: h.slide || 0, slideCd: h.slideCd || 0, slideV: sv, slideX: sv > 0.1 ? h.vx / sv : -Math.sin(h.yaw || 0), slideZ: sv > 0.1 ? h.vz / sv : -Math.cos(h.yaw || 0), crPrev: !!h.cr };
+  const st = { x: h.x, y: h.y, z: h.z, vx: h.vx, vz: h.vz, vy: h.vy, gr: h.gr, slide: h.slide || 0, slideCd: h.slideCd || 0, slideV: sv, slideX: sv > 0.1 ? h.vx / sv : -Math.sin(h.yaw || 0), slideZ: sv > 0.1 ? h.vz / sv : -Math.cos(h.yaw || 0), crPrev: !!h.cr, stam: h.stam == null ? 1 : h.stam, stamCd: h.stamCd || 0, exh: !!h.exh };
   for (const e of hist) { ONL.S.stepMove(ONL.world, st, e.inp, e.dt, GRAV); }
   const ox = P.x - st.x, oz = P.z - st.z;
   if (Math.hypot(ox, oz) > 1.5 || Math.abs(P.y - st.y) > 1.5) { ONL.corr.x = ONL.corr.z = 0; } else { ONL.corr.x += ox; ONL.corr.z += oz; }
-  P.x = st.x; P.y = st.y; P.z = st.z; P.vx = st.vx; P.vz = st.vz; P.vy = st.vy; P.gr = st.gr;
+  P.x = st.x; P.y = st.y; P.z = st.z; P.vx = st.vx; P.vz = st.vz; P.vy = st.vy; P.gr = st.gr; P.stam = st.stam == null ? 1 : st.stam; P.stamCd = st.stamCd || 0; P.exh = !!st.exh;
   for (const e of hist) e.st = null;
   // rebuild stored states so later acks compare against the corrected trajectory
-  const s2 = { x: h.x, y: h.y, z: h.z, vx: h.vx, vz: h.vz, vy: h.vy, gr: h.gr, slide: h.slide || 0, slideCd: h.slideCd || 0, slideV: sv, slideX: sv > 0.1 ? h.vx / sv : -Math.sin(h.yaw || 0), slideZ: sv > 0.1 ? h.vz / sv : -Math.cos(h.yaw || 0), crPrev: !!h.cr };
-  for (const e of hist) { ONL.S.stepMove(ONL.world, s2, e.inp, e.dt, GRAV); e.st = { x: s2.x, y: s2.y, z: s2.z, vx: s2.vx, vz: s2.vz, vy: s2.vy, gr: s2.gr }; }
+  const s2 = { x: h.x, y: h.y, z: h.z, vx: h.vx, vz: h.vz, vy: h.vy, gr: h.gr, slide: h.slide || 0, slideCd: h.slideCd || 0, slideV: sv, slideX: sv > 0.1 ? h.vx / sv : -Math.sin(h.yaw || 0), slideZ: sv > 0.1 ? h.vz / sv : -Math.cos(h.yaw || 0), crPrev: !!h.cr, stam: h.stam == null ? 1 : h.stam, stamCd: h.stamCd || 0, exh: !!h.exh };
+  for (const e of hist) { ONL.S.stepMove(ONL.world, s2, e.inp, e.dt, GRAV); e.st = { x: s2.x, y: s2.y, z: s2.z, vx: s2.vx, vz: s2.vz, vy: s2.vy, gr: s2.gr, stam: s2.stam, stamCd: s2.stamCd, exh: s2.exh }; }
 }
 
 /* ---------------------------------------------------------------- remote fighter update (replaces bot AI) */
@@ -3665,7 +3675,7 @@ updP = function (dt) {
   if (P.lh > 5) P.lh = 0; // the server owns health regeneration
    const inp = { ix: Math.round(ix * 127) / 127, iz: Math.round(iz * 127) / 127, yaw: y0, sp: !!P.sp, cr: !!P.cr, jump, slide: !!P.slideStarted, ads: Math.round(ads0 * 255) / 255, spd: w0.spd, analog };
   const ent = { seq: (++ONL.seq) & 0xffff, dt: dq, ix: inp.ix, iz: inp.iz, yaw: y0, pitch, sp: inp.sp, cr: inp.cr, jump, slide: inp.slide, fire: !!K.m0, analog, slot: cw, knife: !!(window.KN && KN.want), ads: inp.ads };
-  ONL.hist.push({ seq: ent.seq, dt: dq, inp, st: { x: P.x, y: P.y, z: P.z, vx: P.vx, vz: P.vz, vy: P.vy, gr: P.gr } });
+  ONL.hist.push({ seq: ent.seq, dt: dq, inp, st: { x: P.x, y: P.y, z: P.z, vx: P.vx, vz: P.vz, vy: P.vy, gr: P.gr, stam: P.stam, stamCd: P.stamCd, exh: P.exh } });
   if (ONL.hist.length > 120) ONL.hist.shift();
   ONL.batch.push(ent); if (ONL.batch.length > 60) ONL.batch.shift();
   if (cw !== ONL.sentSlot) { ONL.sentSlot = cw; emit('sw', { slot: cw }); }

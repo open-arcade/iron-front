@@ -64,6 +64,12 @@
     SLIDE_END: 2.6,
     SLIDE_FRICTION: 5.8,
     SLIDE_STEER: 1.8,
+    /* sprint stamina (0..1): sprinting drains it, sliding spends a chunk, both need some left */
+    STAM_DRAIN: 0.17,
+    STAM_DELAY: 0.7,
+    STAM_REGEN: 0.3,
+    STAM_SLIDE: 0.22,
+    STAM_RECOVER: 0.2,
   };
 
   /* ------------------------------------------------------------------ collision world */
@@ -123,15 +129,32 @@
     if (st.slideX == null) st.slideX = 0;
     if (st.slideZ == null) st.slideZ = 0;
     if (st.crPrev == null) st.crPrev = false;
+    if (st.stam == null) st.stam = 1;
+    if (st.stamCd == null) st.stamCd = 0;
+    if (st.exh == null) st.exh = false;
     const speed0 = Math.hypot(st.vx, st.vz);
     const slideReq = !!(inp.slide || (cr && !st.crPrev && inp.sp && iz > 0));
-    if (slideReq && st.gr && st.slide <= 0 && st.slideCd <= 0 && speed0 > 4) {
+    if (slideReq && st.gr && st.slide <= 0 && st.slideCd <= 0 && speed0 > 4 && st.stam >= C.STAM_SLIDE) {
       st.slide = C.SLIDE_TIME; st.slideCd = C.SLIDE_CD;
       st.slideV = Math.max(C.SLIDE_MIN, speed0 * 1.06);
       st.slideX = speed0 > 0.1 ? st.vx / speed0 : -Math.sin(inp.yaw);
       st.slideZ = speed0 > 0.1 ? st.vz / speed0 : -Math.cos(inp.yaw);
+      st.stam = Math.max(0, st.stam - C.STAM_SLIDE); st.stamCd = C.STAM_DELAY;
+      if (st.stam <= 0) st.exh = true;
     }
     st.crPrev = cr;
+    /* letting go of crouch mid-slide pops the player back up; the slide momentum carries into the run below */
+    if (st.slide > 0 && !cr) st.slide = 0;
+    /* stamina: sprinting drains it, resting refills it; an empty meter blocks sprint until it partly recovers */
+    const sp = !!inp.sp && iz > 0 && !cr && !st.exh && st.stam > 0;
+    if (sp) {
+      st.stam = Math.max(0, st.stam - C.STAM_DRAIN * dt); st.stamCd = C.STAM_DELAY;
+      if (st.stam <= 0) st.exh = true;
+    } else {
+      st.stamCd = Math.max(0, st.stamCd - dt);
+      if (st.stamCd <= 0) { st.stam = Math.min(1, st.stam + C.STAM_REGEN * dt); if (st.exh && st.stam >= C.STAM_RECOVER) st.exh = false; }
+    }
+    st.spr = sp;
     if (st.slideCd > 0) st.slideCd = Math.max(0, st.slideCd - dt);
     if (st.slide > 0) {
       st.slide = Math.max(0, st.slide - dt);
@@ -143,7 +166,6 @@
       }
       st.vx = st.slideX * st.slideV; st.vz = st.slideZ * st.slideV;
     } else {
-      const sp = !!inp.sp && iz > 0 && !cr;
       const spd = (sp ? 7.2 : 4.6) * (cr ? 0.55 : 1) * (1 - cl(inp.ads || 0, 0, 1) * 0.4) * cl(inp.spd || 1, 0.5, 1.2);
       const s = Math.sin(inp.yaw), c = Math.cos(inp.yaw);
       const k = Math.min(1, dt * (st.gr ? 11 : 2.5));
@@ -284,11 +306,11 @@
   }
 
   /* ---- server -> client snapshot:
-   * header: u8 type=2, u8 flags(1=full), u32 serverTimeMs, u16 ackSeq, u8 hp, i16 x,i16 y,i16 z, i16 vx,i16 vz (x100), i16 vy(x100), u8 gr, u8 epoch, u8 slide(cs), u8 slideCd(cs), u8 crouch, u8 n
+   * header: u8 type=2, u8 flags(1=full,2=exhausted), u32 serverTimeMs, u16 ackSeq, u8 hp, i16 x,i16 y,i16 z, i16 vx,i16 vz (x100), i16 vy(x100), u8 gr, u8 epoch, u8 slide(cs), u8 slideCd(cs), u8 crouch, u8 stamina, u8 stamCd(cs), u8 n
    * then n * player: u8 id, u8 flags, i16 x, i16 y, i16 z, u16 yaw, i8 pitch, u8 hp    (12 bytes)
    * Players that did not change since the previous snapshot are omitted (delta), a full keyframe is sent regularly.
    */
-  const SNAP_HEAD = 1 + 1 + 4 + 2 + 1 + 6 + 6 + 1 + 1 + 3 + 1;
+  const SNAP_HEAD = 1 + 1 + 4 + 2 + 1 + 6 + 6 + 1 + 1 + 3 + 2 + 1;
   const SNAP_PL = 12;
   function encodeSnapshot(h, players) {
     const n = players.length;
@@ -296,7 +318,7 @@
     const dv = new DataView(buf);
     let o = 0;
     dv.setUint8(o++, 2);
-    dv.setUint8(o++, h.full ? 1 : 0);
+    dv.setUint8(o++, (h.full ? 1 : 0) | (h.exh ? 2 : 0));
     dv.setUint32(o, h.time >>> 0); o += 4;
     dv.setUint16(o, h.ack & 0xffff); o += 2;
     dv.setUint8(o++, cl(Math.round(h.hp), 0, 255));
@@ -311,6 +333,8 @@
     dv.setUint8(o++, cl(Math.round((h.slide || 0) * 100), 0, 255));
     dv.setUint8(o++, cl(Math.round((h.slideCd || 0) * 100), 0, 255));
     dv.setUint8(o++, h.cr ? 1 : 0);
+    dv.setUint8(o++, cl(Math.round((h.stam == null ? 1 : h.stam) * 255), 0, 255));
+    dv.setUint8(o++, cl(Math.round((h.stamCd || 0) * 100), 0, 255));
     dv.setUint8(o++, n);
     for (let i = 0; i < n; i++) {
       const p = players[i];
@@ -330,7 +354,8 @@
     if (dv.byteLength < SNAP_HEAD || dv.getUint8(0) !== 2) return null;
     let o = 1;
     const h = {};
-    h.full = !!(dv.getUint8(o++) & 1);
+    const hf = dv.getUint8(o++);
+    h.full = !!(hf & 1); h.exh = !!(hf & 2);
     h.time = dv.getUint32(o); o += 4;
     h.ack = dv.getUint16(o); o += 2;
     h.hp = dv.getUint8(o++);
@@ -345,6 +370,8 @@
     h.slide = dv.getUint8(o++) / 100;
     h.slideCd = dv.getUint8(o++) / 100;
     h.cr = !!dv.getUint8(o++);
+    h.stam = dv.getUint8(o++) / 255;
+    h.stamCd = dv.getUint8(o++) / 100;
     const n = dv.getUint8(o++);
     if (dv.byteLength < SNAP_HEAD + n * SNAP_PL) return null;
     h.players = [];
