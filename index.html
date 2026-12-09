@@ -19,6 +19,7 @@ table{border-collapse:collapse;min-width:420px;background:#0008}td,th{padding:4p
 #hp{position:absolute;left:24px;bottom:24px;width:260px}#hp div{height:10px;background:#0008;border:1px solid #fff5}#hpb{display:block;height:100%;background:#5fd16a;width:100%}#hp #stb{height:6px;margin-top:4px}#stf{display:block;height:100%;width:100%;background:#f5a623;transition:width .12s,background .2s}
 #am{position:absolute;right:28px;bottom:20px;font-size:44px;font-weight:800}#am small{font-size:20px;opacity:.7}
 #vg{position:absolute;inset:0;background:radial-gradient(transparent 45%,#c00 130%);opacity:0}
+#lvil{--r:38%;position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) var(--r),rgba(0,0,0,.55) calc(var(--r) + 30%),rgba(0,0,0,.95) 100%)}
 #scope{position:absolute;inset:0;display:none;background:radial-gradient(circle,transparent 0 30vmin,#000 30.3vmin)}#scope:before{content:"";position:absolute;top:0;bottom:0;left:50%;width:1px;background:#000}#scope:after{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:#000}
 #dd{position:absolute;left:50%;top:40%;transform:translateX(-50%);font-size:26px;font-weight:800;text-align:center;display:none}
 #sb{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:4;pointer-events:none}
@@ -199,7 +200,7 @@ body.optOn #ch{visibility:hidden}
 <div id="ld"><div class="g"></div><div class="r"></div><div class="sl"></div><i class="k k1"></i><i class="k k2"></i><i class="k k3"></i><i class="k k4"></i>
 <div class="c"><div class="s">TACTICAL OPERATIONS NETWORK</div><div class="t">IRON<span>/</span>FRONT</div><div class="b"><i id="ldp"></i></div><div class="m"><span id="ldn">INITIALISING</span><span id="ldv">0%</span></div><div class="l" id="ldl"></div><div class="tip" id="ldt"></div></div></div>
 <canvas id="c"></canvas>
-<div id="hud"><div id="ch"><i></i><i></i><i></i><i></i></div><div id="hm"></div>
+<div id="hud"><div id="lvil"></div><div id="ch"><i></i><i></i><i></i><i></i></div><div id="hm"></div>
 <div id="top"><span id="s0">0</span><span id="tm">10:00</span><span id="s1">0</span></div>
 <canvas id="mm" width="150" height="150"></canvas><div id="kf"></div><div id="kn"></div>
 <div id="hp"><span id="wn"></span><div><b id="hpb"></b></div><div id="stb"><i id="stf"></i></div></div><div id="am"></div><div id="vg"></div><div id="scope"></div><div id="dd"></div></div>
@@ -1151,10 +1152,10 @@ function botStep(b,dt,cr){if(!AC)return;if(!b.gr||!b.mv||b.sv<.6){b.sd=1.2;retur
  play('st_'+auSurf(b.x,b.y,b.z),{x:b.x,y:b.y+.1,z:b.z,v:.55*(b.sv>5.5?1.3:cr?.4:1),bus:'foot',ref:1.6,roll:1.6,air:22,occ:1,rev:.18,range:38})}
 function sJump(){play('jm',{v:.5,bus:'foot',rev:.1})}
 function sLand(vy){const k=Math.min(1,Math.max(0,(vy-2.5)/10));if(k<.05)return;play('ln',{v:.35+.65*k,bus:'foot',rev:.15});play('st_'+auSurf(P.x,P.y,P.z),{v:.3+.5*k,bus:'foot',rate:.8,rev:.15})}
-/* per-frame: low-health muffle, heartbeat */
+/* per-frame: low-health muffle (the heartbeat sound is fired by hud, locked to the pulse) */
 function audTick(dt){if(!AC)return;AU_OB=0;const hp=P.alive?P.hp:0,t=AC.currentTime,f=P.alive?(hp>=45?20000:Math.max(1400,20000*Math.pow(hp/45,2.2))):700;
  if(Math.abs(f-AU.mf)>150||(f>=20000&&AU.mf<20000)){AU.mf=f;BUS.lp.frequency.setTargetAtTime(f,t,.15)}
- if(P.alive&&hp<35){AU.hb-=dt;if(AU.hb<=0){AU.hb=.55+hp/35*.45;play('beat',{v:.8*(1-hp/45),rev:.05,jit:.02,crit:1})}}else AU.hb=0}
+}
 addEventListener('pointerdown',e=>{try{ainit();const t=e.target;if(t&&t.closest&&t.closest('button,select,.mc,label'))sUI()}catch(_){}},true);
 
 const dv=(x,z)=>Math.max(0,1-Math.hypot(x-P.x,z-P.z)/55);
@@ -1278,7 +1279,7 @@ function noise(x,z,r,src){for(const b of F)if(!b.isP&&b.alive&&hos(b,src)&&(b.st
 function hurt(v,amt,a,head){if(!v.alive||v.inv>0)return;amt*=head?2:1;v.lh2={x:a.x,z:a.z,head:!!head,amt:amt};v.hp-=amt;v.lh=0;v.dm[a.id]=G.now;
  if(v.isP){$('vg').style.opacity=.75;sHurtP(amt,head)}else{sFlesh(v,head);v.hunt={x:a.x,z:a.z};v.under=G.now;if(!v.tgt&&v.st==='patrol'){go(v,'search');goTo(v,a.x,a.z,a.y)}}
  if(v.hp<=0)die(v,a,head)}
-function die(v,a,head){if(window.ragSpawn&&!v.isP)ragSpawn(v,a,head);/* your own body is never spawned, so it cannot move after death */v.alive=false;v.d++;v.dT=0;v.hp=0;if(G.br)v.place=F.filter(q=>q.alive).length+1;if(a!==v){a.k++;if(mode==='tdm'&&a.team!==v.team)S2[a.team]++}
+function die(v,a,head){v.dcp=null;v.dcf=0;if(window.ragSpawn)ragSpawn(v,a,head);/* the body ragdolls locally and the death camera follows its head smoothly (see updP) */v.alive=false;v.d++;v.dT=0;v.hp=0;if(G.br)v.place=F.filter(q=>q.alive).length+1;if(a!==v){a.k++;if(mode==='tdm'&&a.team!==v.team)S2[a.team]++}
  for(const id in v.dm)if(+id!==a.id&&G.now-v.dm[id]<6&&F[id])F[id].a++;
  const d=document.createElement('div');d.innerHTML=`<b class="t${a.team}">${a.name}</b> <small>${KW(a)}</small> ${head?'⌖':'›'} <b class="t${v.team}">${v.name}</b>`;$('kf').appendChild(d);setTimeout(()=>d.remove(),5000);if($('kf').children.length>5)$('kf').firstChild.remove();
  if(a.isP&&a!==v){const k=$('kn');k.textContent=(head?'HEADSHOT — ':'ELIMINATED ')+v.name.toUpperCase()+'  +100';k.style.opacity=1;setTimeout(()=>k.style.opacity=0,1500);sKill(head);hmk(1)}
@@ -1329,7 +1330,7 @@ function bot(b,dt){const D=DIF[G.dif],M=b.mesh;
 /* stamina constants mirror shared.js stepMove so offline play and online prediction agree */
 const STC=(()=>{const c=(typeof IFShared!=='undefined'&&IFShared.C)||{};return{STAM_DRAIN:c.STAM_DRAIN||.17,STAM_DELAY:c.STAM_DELAY||.7,STAM_REGEN:c.STAM_REGEN||.3,STAM_RECOVER:c.STAM_RECOVER||.2}})();
 function updP(dt){const p=P;audTick(dt);
- if(!p.alive){p.dT+=dt;/* the view freezes exactly where you fell: no death-camera drift, roll or ragdoll movement */if(p.dT>3.5){if(G.br){endM();return}spawn(p)}return}
+ if(!p.alive){p.dT+=dt;/* death cam: follow the ragdoll head down to the floor through an exponential filter (raw contact noise made the view shake), then hold the last frame for good once the body settles */if(p.rag&&p.rag.pts&&!p.dcf){const hp=p.rag.pts[0],ty=Math.max(hp.y+.08,.15);if(!p.dcp)p.dcp={x:hp.x,y:ty,z:hp.z};else{const k=1-Math.exp(-16*dt);p.dcp.x+=(hp.x-p.dcp.x)*k;p.dcp.y+=(ty-p.dcp.y)*k;p.dcp.z+=(hp.z-p.dcp.z)*k}cam.position.set(p.dcp.x,p.dcp.y,p.dcp.z);if(p.rag.sleep)p.dcf=1}if(p.dT>3.5){if(G.br){endM();return}spawn(p)}return}
  p.inv-=dt;p.lh+=dt;if(p.lh>5&&p.hp<100)p.hp=Math.min(100,p.hp+30*dt);
  const w=cur(),ws=p.ws[p.cw];
  p.slide=p.slide||0;p.slideCd=p.slideCd||0;p.slideV=p.slideV||0;p.slideX=p.slideX||0;p.slideZ=p.slideZ||0;
@@ -1383,9 +1384,24 @@ function endM(){if(G.st!=='play')return;G.st='end';if(document.pointerLockElemen
  $('et').textContent=t;$('et').className=t==='VICTORY'?'win':t==='DEFEAT'?'lose':'';
  $('eb').innerHTML=`<div class="rs"><div><b>${G.br?'#'+(P.alive?1:(P.place||F.length)):mode==='tdm'?S2[0]+' – '+S2[1]:P.k}</b>${G.br?'PLACEMENT':mode==='tdm'?'ALPHA – BRAVO':'KILLS'}</div><div><b>${(el/60|0)}:${String(el%60).padStart(2,'0')}</b>DURATION</div><div><b>${P.k}</b>KILLS</div><div><b>${P.d}</b>DEATHS</div><div><b>${P.a}</b>ASSISTS</div><div><b>${kd}</b>K/D</div></div><p>TOP PERFORMERS: ${top.map(f=>f.name+' ('+f.k+')').join(' · ')}</p>`+sbH();
  $('hud').style.display='none';show('en')}
+let lvV=0,lvD=0,lvR=38,hbClock=0,hbLast=0;/* low-health vignette level, death vignette level, its clear-centre radius and the heart-pulse clock */
 function hud(){const p=P,w=cur(),ws=p.ws[p.cw];$('hpb').style.width=Math.max(0,p.hp)+'%';$('hpb').style.background=p.hp<35?'#d6453b':'#5fd16a';const stm=Math.max(0,Math.min(1,p.stam==null?1:p.stam));$('stf').style.width=(stm*100)+'%';$('stf').style.background=p.exh?'#c2503c':stm<.3?'#e0a53a':'#f5a623';$('wn').textContent=(mode==='tdm'?(p.team?'BRAVO':'ALPHA'):'FFA')+' · '+w.n+' · '+(w.auto?'AUTO':'SEMI');$('am').innerHTML=`${ws.mag} <small>/ ${ws.res}</small>`+(p.rl>0?'<small> RELOADING</small>':'');
  const t=Math.max(0,G.time|0);$('tm').textContent=((t/60)|0)+':'+String(t%60).padStart(2,'0');if(mode==='tdm'){$('s0').textContent=S2[0];$('s1').textContent=S2[1]}else{$('s0').textContent=P.k;$('s1').textContent=Math.max(...F.map(f=>f.k))}
  const v=$('vg');v.style.opacity=Math.max(+v.style.opacity-.02,p.hp<35?.25+Math.sin(G.now*6)*.1:0);
+ /* dark edge vignette: it fades in under 40 hp and beats like a heart (two thumps per cycle, quicker as hp drops); on death a steady vignette grows inward from the edges */
+ const lvT=p.alive?Math.min(.9,Math.max(0,(40-p.hp)/30)*.9):0;lvV+=(lvT-lvV)*.12;
+ const hbT=.95-Math.min(.35,Math.max(0,(40-p.hp)/35)*.35);
+ const dtH=hbLast?Math.min(.05,Math.max(0,G.now-hbLast)):0;hbLast=G.now;
+ let beatNow=false;
+ if(p.alive&&p.hp<40){hbClock+=dtH;if(hbClock>=hbT){hbClock-=hbT;beatNow=true}}else hbClock=0;
+ const hbP=Math.min(1,hbClock/hbT);
+ const hb=Math.min(1,Math.exp(-Math.pow(hbP*9,2))+.55*Math.exp(-Math.pow((hbP-.26)*9,2)));
+ const dead=!p.alive&&!(window.ONL&&ONL.spec&&ONL.spec.active);
+ if(dead){lvD+=(1-lvD)*.014;lvR+=(6-lvR)*.014}else{lvD+=(0-lvD)*.06;lvR+=(38-lvR)*.06}
+ const lvEl=$('lvil');
+ if(lvEl){lvEl.style.opacity=Math.max(lvV*(.7+.3*hb),lvD*.95).toFixed(3);if(lvEl.style.setProperty)lvEl.style.setProperty('--r',lvR.toFixed(1)+'%')}
+ /* heartbeat audio: the bank sample is already a lub-dub pair, fired on the same clock that drives the pulse so sound and vignette beat together */
+ if(beatNow)play('beat',{v:Math.min(.95,.22+lvV*1.2),rev:.08,crit:1,jit:.02});
  const x=$('mm').getContext('2d');x.drawImage(mb,0,0);const q=1.875;for(const f of F){if(!f.alive)continue;const e=!f.isP&&hos(P,f);if(e&&!(f.ft>0||los(P.x,P.y+1.5,P.z,f.x,f.y+1.2,f.z)))continue;x.fillStyle=f.isP?'#f5a623':e?'#ff4a3a':'#4aa8ff';x.beginPath();x.arc((f.x+40)*q,(f.z+40)*q,f.isP?4:3,0,7);x.fill()}
  x.strokeStyle='#f5a623';x.beginPath();x.moveTo((P.x+40)*q,(P.z+40)*q);x.lineTo((P.x+40-Math.sin(yaw)*10)*q/1,(P.z+40-Math.cos(yaw)*10)*q/1);x.stroke()}
 /* ---------- main-menu cinematic camera: collision-aware orbit ----------
