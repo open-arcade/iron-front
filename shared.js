@@ -179,13 +179,14 @@
     st.z = cl(st.z, -C.BOUND, C.BOUND);
     /* phys */
     const was = st.gr && st.vy === 0;
+    const y0 = st.y; /* step-up is measured from the start-of-frame height, so the gravity drop cannot block a 0.52 step at low frame rates */
     st.vy -= grav * dt;
     st.y += st.vy * dt;
     let g = 0;
     const f = w.f, cc = w.near(st.x, st.z);
     for (let q = 0; q < cc.length; q++) {
       const o = cc[q] * 7;
-      if (f[o + 3] <= st.y + 0.52 && st.x > f[o] - 0.3 && st.x < f[o + 1] + 0.3 && st.z > f[o + 4] - 0.3 && st.z < f[o + 5] + 0.3 && f[o + 3] > g) g = f[o + 3];
+      if (f[o + 3] <= y0 + 0.52 && st.x > f[o] - 0.3 && st.x < f[o + 1] + 0.3 && st.z > f[o + 4] - 0.3 && st.z < f[o + 5] + 0.3 && f[o + 3] > g) g = f[o + 3];
     }
     if (st.y <= g) { st.y = g; st.vy = 0; st.gr = true; }
     else if (was && st.y - g <= 0.5) { st.y = g; st.vy = 0; st.gr = true; }

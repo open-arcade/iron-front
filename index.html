@@ -1208,7 +1208,7 @@ function cast(o,d,max,own){const oo=[o.x,o.y,o.z],dd=[d.x,d.y,d.z];let best=max,
 function los(ax,ay,az,bx,by,bz){const dx=bx-ax,dy=by-ay,dz=bz-az,l=Math.hypot(dx,dy,dz),d=[dx/l,dy/l,dz/l],o=[ax,ay,az];for(const b of B)if(!b.rail&&rb(o,d,b)<l-.2)return false;return true}
 function hit(x,z,y,H){const r=.35;for(const b of B)if(b.y1>y+.52&&b.y0<y+H&&x>b.x0-r&&x<b.x1+r&&z>b.z0-r&&z<b.z1+r)return true;return false}
 function mv(f,dx,dz,H){if(!hit(f.x+dx,f.z,f.y,H))f.x+=dx;if(!hit(f.x,f.z+dz,f.y,H))f.z+=dz;f.x=cl(f.x,-39.3,39.3);f.z=cl(f.z,-39.3,39.3)}
-function phys(f,dt){const was=f.gr&&f.vy===0;f.vy-=GRAV*dt;f.y+=f.vy*dt;let g=0;for(const b of B)if(b.y1<=f.y+.52&&f.x>b.x0-.3&&f.x<b.x1+.3&&f.z>b.z0-.3&&f.z<b.z1+.3&&b.y1>g)g=b.y1;if(f.y<=g){f.y=g;f.vy=0;f.gr=true}else if(was&&f.y-g<=.5){f.y=g;f.vy=0;f.gr=true}else f.gr=false}
+function phys(f,dt){const was=f.gr&&f.vy===0,y0=f.y;f.vy-=GRAV*dt;f.y+=f.vy*dt;let g=0;/* step-up is measured from the height at the start of the frame; the gravity drop made 0.5 m steps unclimbable below 60 fps */for(const b of B)if(b.y1<=y0+.52&&f.x>b.x0-.3&&f.x<b.x1+.3&&f.z>b.z0-.3&&f.z<b.z1+.3&&b.y1>g)g=b.y1;if(f.y<=g){f.y=g;f.vy=0;f.gr=true}else if(was&&f.y-g<=.5){f.y=g;f.vy=0;f.gr=true}else f.gr=false}
 
 /* ---------- pathfinding ---------- */
 function hpush(h,f,i){h.push([f,i]);let k=h.length-1;while(k>0){const p=(k-1)>>1;if(h[p][0]<=h[k][0])break;[h[p],h[k]]=[h[k],h[p]];k=p}}

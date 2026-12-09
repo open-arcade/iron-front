@@ -354,6 +354,15 @@ test('movement: server simulation == client prediction (no drift over 3 s of run
   assert(A.lastDiv < 0.02, 'divergence meter');
 });
 
+test('movement: the training ground centre stairs climb at any frame rate', () => {
+  const world = new SH.World(maps.maps.train.boxes);
+  for (const fps of [144, 60, 30, 20]) {
+    const st = { x: 12, y: 0, z: 0, vx: 0, vz: 0, vy: 0, gr: true };
+    for (let i = 0; i < Math.round(fps * 3); i++) SH.stepMove(world, st, { ix: 0, iz: 1, yaw: Math.PI / 2, sp: true, cr: false, jump: false, ads: 0, spd: 1 }, 1 / fps, 22);
+    assert(st.y >= 1.99, 'climbed the 2 m steps at ' + fps + ' fps (y=' + st.y.toFixed(2) + ')');
+  }
+});
+
 test('anti speed-hack: inputs faster than real time are dropped', () => {
   const { io, game } = setup();
   const { cs, room } = startMatch(io, game, { map: 'train', mode: 'ffa' }, ['A', 'B']);
